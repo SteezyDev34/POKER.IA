@@ -153,6 +153,31 @@ Le coach utilise l'API Claude, payante à l'usage et séparée d'un abonnement C
 
 Les consignes du coach sont dans `backend/app/coach/prompt.md`. À chaque modification voulue, augmenter `PROMPT_NUMBER` dans `agent.py`.
 
+## Évaluer le coach
+
+Une série de mains inventées, dont la bonne réponse est écrite d'avance, vérifie que le coach conseille bien. À relancer après chaque changement des consignes, des outils ou du modèle.
+
+```sh
+cd backend
+uv run python -m app.evaluation --lister                          # voir les mains, gratuit
+uv run python -m app.evaluation --mains nuts-check-river --essais 1   # essayer sur une main
+uv run python -m app.evaluation                                   # toutes les mains, 3 essais chacune
+```
+
+**C'est payant**, sauf `--lister` : chaque essai est une vraie analyse. Le coût s'affiche au fur et à mesure. `--budget 5` ne lance plus rien une fois 5 $ dépensés (10 $ par défaut) ; les essais déjà commencés se terminent, le total peut donc dépasser un peu.
+
+**Objectif** : au moins 80 % de bonnes recommandations et aucun chiffre inventé. Le bilan donne aussi les verdicts cohérents, les sources, la prudence face à un joueur peu connu et l'absence de range signalée. Ces trois derniers contrôles cherchent des mots-clés : ils servent d'alerte, pas de preuve. Le détail de chaque essai est gardé dans `data/evaluations/`.
+
+**Sans toucher à tes mains.** L'évaluation crée une base à part, `pokeria_evaluation`, et l'efface à la fin.
+
+**Les réponses attendues** sont dans `backend/app/evaluation/cases.toml`, avec leur origine :
+
+- `certain` : vraie contre n'importe quelle main adverse ;
+- `calcul` : découle de l'equity contre une range supposée ;
+- `avis` : jugement de poker, sans calcul pour le prouver.
+
+Les deux dernières sont à confirmer par un joueur. Le passé des adversaires est dans `history.toml`, au même endroit.
+
 ## Outils du coach
 
 Le coach ne calcule rien lui-même : il appelle les outils définis dans `backend/app/coach/tools.py`.
@@ -236,6 +261,7 @@ backend/app/
   hands/     liste et détail des mains
   equity/    calculs d'equity et de cote
   coach/     coach LLM et ses outils
+  evaluation/  mains de test et note du coach
 backend/migrations/   évolutions de la base
 backend/tests/        tests automatiques
 frontend/
