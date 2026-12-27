@@ -99,6 +99,25 @@ Avec peu de mains, chaque stat est rapprochée de la moyenne des adversaires («
 
 Les stats sont enregistrées à l'import. `--recalculer` les refait toutes, utile si leur définition change.
 
+## Outils du coach
+
+Le coach (phase 2) ne calcule rien lui-même : il appelle les outils définis dans `backend/app/coach/tools.py`.
+
+| Outil | Rôle |
+| --- | --- |
+| `get_hand` | main complète, avec le pot et le montant à payer à chaque action |
+| `calc_equity` | equity contre une range |
+| `pot_odds` | cote du pot et equity minimale |
+| `get_range` | range de référence ; répond « aucune range » tant que les tableaux des formations ne sont pas convertis |
+| `get_player_profile` | profil et stats d'un joueur sur tout l'historique |
+| `get_session_profile` | stats d'une session, habitudes du joueur dans ses autres sessions, écarts notables |
+| `get_session_hands` | ses mains pendant la session, 30 au maximum, de la plus récente à la plus ancienne |
+| `search_knowledge` | passages des formations ; défini, mais désactivé jusqu'à la phase 3 |
+
+**Rien après la main analysée.** Quand le coach analyse une main, les outils ne montrent et ne comptent que ce qui a été joué avant elle.
+
+**Écarts de session.** Un écart n'est signalé qu'avec au moins 30 mains dans la session et 100 dans les autres, et si le hasard seul le produirait dans moins de 0,5 % des sessions. Ces seuils se règlent dans la partie `[session]` de `backend/app/stats/profiles.toml`.
+
 ## Tester
 
 La base doit tourner (`docker compose up --detach db` suffit). Les tests utilisent une base séparée, `pokeria_test`, et ne touchent pas aux données.

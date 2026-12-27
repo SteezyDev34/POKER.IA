@@ -3,6 +3,7 @@
 import enum
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel
 from sqlalchemy import and_, func, select
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.db.models import Hand, HandPlayer
 from app.parsers.model import ActionType, Street
-from app.stats.counts import HandFilter
+from app.stats.counts import HandFilter, HandMoment
 
 
 class Result(enum.StrEnum):
@@ -73,6 +74,9 @@ class HandAction(BaseModel):
     amount_bb: float
     street_total_bb: float
     all_in: bool
+    # Juste avant l'action. À payer : vide pour une blinde ou un ante, qui ne sont pas un choix.
+    pot_before_bb: float
+    to_call_bb: float | None
 
 
 class HandDetail(BaseModel):
@@ -147,6 +151,111 @@ def list_hands(
     )
 
 
+FORCED = (ActionType.ANTE, ActionType.SMALL_BLIND, ActionType.BIG_BLIND, ActionType.EXTRA_BLIND)
+
+
+def describe_actions(hand: Hand) -> list[HandAction]:
+    """Actions de la main, avec le pot et le montant à payer au moment de chacune.
+
+    Si le joueur n'a pas assez de jetons pour tout payer, les deux montants se limitent à ce qu'il
+    peut payer et gagner : la cote du pot reste ainsi juste.
+    """
+    seats = {player.player_id: player for player in hand.players}
+    invested = dict.fromkeys(seats, Decimal(0))
+    bets: dict[tuple[Street, int], Decimal] = {}
+    # Préflop, il faut payer au moins 1 bb, même si la grosse blinde est à tapis pour moins.
+    highest = {street: Decimal(street is Street.PREFLOP) for street in Street}
+
+    described = []
+    for action in hand.actions:
+        player_id, street = action.player_id, action.street
+        pot = sum(invested.values(), Decimal(0))
+        to_call = None
+        if action.type not in FORCED:
+            owed = max(highest[street] - bets.get((street, player_id), Decimal(0)), Decimal(0))
+            to_call = min(owed, seats[player_id].stack_bb - invested[player_id])
+            if to_call < owed:
+                reachable = invested[player_id] + to_call
+                pot = sum((min(amount, reachable) for amount in invested.values()), Decimal(0))
+        described.append(
+            HandAction(
+                street=street,
+                player_id=player_id,
+                pseudo=seats[player_id].player.pseudo,
+                type=action.type,
+                amount_bb=action.montant_bb,
+                street_total_bb=action.mise_totale_bb,
+                all_in=action.all_in,
+                pot_before_bb=pot,
+                to_call_bb=to_call,
+            )
+        )
+        invested[player_id] += action.montant_bb
+        bets[street, player_id] = action.mise_totale_bb
+        highest[street] = max(highest[street], action.mise_totale_bb)
+    return described
+
+
+class SessionHand(BaseModel):
+    """Une main vue du côté d'un joueur. Montants en big blinds."""
+
+    hand_id: int
+    date: datetime
+    players: int
+    position: str
+    stack_bb: float
+    # Vides si elles n'ont pas été montrées.
+    cards: str | None
+    board: str
+    # Choix du joueur, sans les blindes ni les antes.
+    decisions: list[HandAction]
+    invested_bb: float
+    result_bb: float
+
+
+def list_player_hands(
+    db: Session, player_id: int, hands: HandFilter, limit: int
+) -> tuple[int, list[SessionHand]]:
+    """Nombre total de mains du joueur, puis les `limit` dernières, de la plus récente."""
+    query = (
+        select(Hand)
+        .join(HandPlayer, HandPlayer.hand_id == Hand.id)
+        .where(HandPlayer.player_id == player_id, *hands.conditions())
+    )
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = db.scalars(
+        query.order_by(Hand.date.desc(), Hand.id.desc())
+        .limit(limit)
+        .options(selectinload(Hand.players).options(joinedload(HandPlayer.player)))
+        .options(selectinload(Hand.actions))
+    )
+    found = []
+    for hand in rows:
+        seat = next(player for player in hand.players if player.player_id == player_id)
+        own = [action for action in describe_actions(hand) if action.player_id == player_id]
+        found.append(
+            SessionHand(
+                hand_id=hand.id,
+                date=hand.date,
+                players=len(hand.players),
+                position=seat.position,
+                stack_bb=seat.stack_bb,
+                cards=seat.cartes,
+                board=hand.board,
+                decisions=[action for action in own if action.type not in FORCED],
+                invested_bb=sum(action.amount_bb for action in own),
+                result_bb=seat.gain_bb,
+            )
+        )
+    return total, found
+
+
+def hand_moment(db: Session, hand_id: int) -> HandMoment | None:
+    """Place de la main dans le temps, ou None si elle n'existe pas."""
+    date = db.scalar(select(Hand.date).where(Hand.id == hand_id))
+    return None if date is None else HandMoment(date, hand_id)
+
+
 def get_hand(db: Session, hand_id: int) -> HandDetail | None:
     """Une main complète, ou None si elle n'existe pas."""
     hand = db.scalar(
@@ -157,7 +266,6 @@ def get_hand(db: Session, hand_id: int) -> HandDetail | None:
     )
     if hand is None:
         return None
-    pseudos = {player.player_id: player.player.pseudo for player in hand.players}
     return HandDetail(
         id=hand.id,
         site=hand.site,
@@ -188,17 +296,6 @@ def get_hand(db: Session, hand_id: int) -> HandDetail | None:
             )
             for player in hand.players
         ],
-        actions=[
-            HandAction(
-                street=action.street,
-                player_id=action.player_id,
-                pseudo=pseudos[action.player_id],
-                type=action.type,
-                amount_bb=action.montant_bb,
-                street_total_bb=action.mise_totale_bb,
-                all_in=action.all_in,
-            )
-            for action in hand.actions
-        ],
+        actions=describe_actions(hand),
         raw_text=hand.texte_origine,
     )

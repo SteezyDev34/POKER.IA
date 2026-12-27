@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Self
 
-from sqlalchemy import ColumnElement, and_, delete, func, select, text
+from sqlalchemy import ColumnElement, and_, delete, func, select, text, tuple_
 from sqlalchemy.orm import Session
 
 from app.db.models import Hand, HandPlayer, HandStats, Player
@@ -55,10 +55,21 @@ class PlayerCounts:
 
 
 @dataclass(frozen=True)
+class HandMoment:
+    """Place d'une main dans le temps. L'identifiant départage deux mains de la même seconde."""
+
+    date: datetime
+    hand_id: int
+
+
+@dataclass(frozen=True)
 class HandFilter:
     """Mains à prendre en compte. Sans critère : toutes."""
 
     session_id: int | None = None
+    except_session_id: int | None = None
+    # Seulement les mains jouées avant celle-ci, elle-même exclue.
+    before: HandMoment | None = None
     # Dates avec fuseau : `since` compris, `until` exclu.
     since: datetime | None = None
     until: datetime | None = None
@@ -83,6 +94,11 @@ class HandFilter:
         conditions = []
         if self.session_id is not None:
             conditions.append(Hand.session_id == self.session_id)
+        if self.except_session_id is not None:
+            conditions.append(Hand.session_id.is_distinct_from(self.except_session_id))
+        if self.before is not None:
+            moment = tuple_(self.before.date, self.before.hand_id)
+            conditions.append(tuple_(Hand.date, Hand.id) < moment)
         if self.since is not None:
             conditions.append(Hand.date >= self.since)
         if self.until is not None:
