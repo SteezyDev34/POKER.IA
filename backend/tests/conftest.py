@@ -1,0 +1,48 @@
+"""Les tests tournent sur une base à part (<POSTGRES_DB>_test), recréée à chaque lancement."""
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine, text
+
+from app.config import get_settings
+from app.db.session import get_engine
+from app.main import app
+
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+
+
+@pytest.fixture(scope="session")
+def engine() -> Iterator[Engine]:
+    main_url = get_settings().database_url
+    test_db = f"{main_url.database}_test"
+    admin = create_engine(main_url, isolation_level="AUTOCOMMIT")
+    drop = text(f'DROP DATABASE IF EXISTS "{test_db}" WITH (FORCE)')
+    with admin.connect() as connection:
+        connection.execute(drop)
+        connection.execute(text(f'CREATE DATABASE "{test_db}"'))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(os.environ, "POSTGRES_DB", test_db)
+        get_settings.cache_clear()
+        get_engine.cache_clear()
+        command.upgrade(Config(ALEMBIC_INI), "head")
+        yield get_engine()
+        get_engine().dispose()
+
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    with admin.connect() as connection:
+        connection.execute(drop)
+    admin.dispose()
+
+
+@pytest.fixture
+def client(engine: Engine) -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client

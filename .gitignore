@@ -1,0 +1,25 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Données personnelles : historiques de mains, PDF de formation
+data/*
+!data/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Front
+node_modules/
+.next/
+dist/
+
+# Système et éditeurs
+.DS_Store
+.idea/
+.vscode/

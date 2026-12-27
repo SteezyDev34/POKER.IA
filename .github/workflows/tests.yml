@@ -1,0 +1,34 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Démarrer la base et l'API
+        run: |
+          cp .env.example .env
+          docker compose up --build --detach --wait
+      - name: Vérifier /health
+        run: curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://localhost:8000/health
+      - name: Vérifier le style
+        working-directory: backend
+        run: |
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+      - name: Lancer les tests
+        working-directory: backend
+        run: uv run --locked pytest
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs
