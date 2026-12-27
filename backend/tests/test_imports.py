@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Action, Hand, HandImportError, HandPlayer, PlaySession
 from app.imports.service import ImportReport, find_files, import_files
+from app.stats.counts import Count, Stat, count_stats
 from tests.winamax_hands import (
     EXPRESSO,
     NEWCOMER,
@@ -51,6 +52,22 @@ def test_hand_is_stored_in_big_blinds(db: Session, tmp_path: Path) -> None:
     small_blind = hand.actions[0]
     assert (small_blind.type, small_blind.montant_bb) == ("small_blind", Decimal("0.5"))
     assert sum(action.montant_bb for action in hand.actions) == hand.pot_final + hand.rake
+
+
+def test_stats_are_ready_after_an_import(db: Session, tmp_path: Path) -> None:
+    run(db, tmp_path, a=make_hand(SHOWDOWN))
+    alice = next(player for player in count_stats(db) if player.pseudo == "Alice")
+
+    assert alice.stats == {
+        Stat.VPIP: Count(1, 1),
+        Stat.PFR: Count(1, 1),
+        Stat.THREE_BET: Count(1, 1),
+        Stat.FOLD_TO_THREE_BET: Count(0, 0),
+        Stat.C_BET: Count(1, 1),
+        Stat.FOLD_TO_C_BET: Count(0, 0),
+        Stat.AGGRESSION: Count(1, 1),
+        Stat.WTSD: Count(1, 1),
+    }
 
 
 def test_second_import_adds_only_new_hands(db: Session, tmp_path: Path) -> None:

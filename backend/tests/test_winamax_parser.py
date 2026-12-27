@@ -8,6 +8,7 @@ from app.parsers.base import Failed, HandError, HandSkipped, Skipped
 from app.parsers.model import ActionType, ParsedHand, Street
 from app.parsers.winamax import WinamaxParser
 from tests.winamax_hands import (
+    BOTH_BLINDS,
     EXPRESSO,
     NEWCOMER,
     NEWCOMER_SEATS,
@@ -16,6 +17,8 @@ from tests.winamax_hands import (
     SIDE_POT_SEATS,
     SPLIT_POT,
     TOURNAMENT,
+    TWO_SIDE_POTS,
+    TWO_SIDE_POTS_SEATS,
     UNCALLED_ALL_IN,
     WALK,
     make_hand,
@@ -106,6 +109,38 @@ def test_side_pot() -> None:
         "Hero": Decimal("0.90"),
     }
     assert len(hand.board) == 5
+
+
+def test_two_side_pots_and_hidden_cards() -> None:
+    hand = parser.parse_hand(make_hand(TWO_SIDE_POTS, seats=TWO_SIDE_POTS_SEATS, button=4))
+
+    assert nets(hand) == {
+        "Alice": Decimal("1.25"),
+        "Bob.42": Decimal("-1"),
+        "Hero": Decimal("1.50"),
+        "Dan-_X": Decimal("-2"),
+    }
+    assert [action.pseudo for action in hand.actions if action.all_in] == [
+        "Alice",
+        "Bob.42",
+        "Hero",
+        "Dan-_X",
+    ]
+    assert {player.pseudo for player in hand.players if player.cards} == {"Alice", "Hero"}
+
+
+def test_dead_small_blind_does_not_count_in_the_bet() -> None:
+    hand = parser.parse_hand(make_hand(BOTH_BLINDS))
+
+    eve = [action for action in hand.actions if action.pseudo == "Eve"]
+    assert [action.type for action in eve] == [
+        ActionType.EXTRA_BLIND,
+        ActionType.EXTRA_BLIND,
+        ActionType.RAISE,
+    ]
+    # Relance à 0.08 : seule la grosse blinde de 0.02 est déduite.
+    assert (eve[2].amount, eve[2].street_total) == (Decimal("0.06"), Decimal("0.08"))
+    assert nets(hand)["Eve"] == Decimal("0.05")
 
 
 def test_split_pot() -> None:

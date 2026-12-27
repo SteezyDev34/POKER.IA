@@ -1,1 +1,1 @@
-"""Statistiques et profils des joueurs (tâches 07 et 08)."""
+"""Statistiques et profils des joueurs."""

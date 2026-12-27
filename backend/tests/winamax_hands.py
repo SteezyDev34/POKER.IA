@@ -189,6 +189,62 @@ Total pot 0.04€ | No rake
 Board: [As Ks Qs Js Ts]
 """
 
+# À CONFIRMER sur une vraie main : tapis payés par trois joueurs, deux side pots, cartes cachées.
+TWO_SIDE_POTS_SEATS = [
+    (1, "Alice", "0.50"),
+    (2, "Bob.42", "1"),
+    (3, "Hero", "2"),
+    (4, "Dan-_X", "2"),
+]
+TWO_SIDE_POTS = """
+*** ANTE/BLINDS ***
+Alice posts small blind 0.01€
+Bob.42 posts big blind 0.02€
+Dealt to Hero [Ah Ad]
+*** PRE-FLOP *** 
+Hero raises 0.04€ to 0.06€
+Dan-_X calls 0.06€
+Alice raises 0.44€ to 0.50€ and is all-in
+Bob.42 raises 0.50€ to 1€ and is all-in
+Hero raises 1€ to 2€ and is all-in
+Dan-_X calls 1.94€ and is all-in
+*** FLOP *** [As 9c 4h]
+*** TURN *** [As 9c 4h][2d]
+*** RIVER *** [As 9c 4h 2d][Jc]
+*** SHOW DOWN ***
+Hero shows [Ah Ad] (Trips of Aces)
+Dan-_X mucks
+Bob.42 mucks
+Alice shows [5h 3h] (Straight Five high)
+Hero collected 2€ from side pot 2
+Hero collected 1.50€ from side pot 1
+Alice collected 1.75€ from main pot
+*** SUMMARY ***
+Total pot 5.25€ | Main pot 1.75€ | Side pot 1 1.50€ | Side pot 2 2€ | Rake 0.25€
+Board: [As 9c 4h 2d Jc]
+"""
+
+# À CONFIRMER sur une vraie main : retour à la table avec les deux blindes à payer.
+BOTH_BLINDS = """
+*** ANTE/BLINDS ***
+Alice posts small blind 0.01€
+Bob.42 posts big blind 0.02€
+Eve posts small blind 0.01€ out of position
+Eve posts big blind 0.02€ out of position
+Dealt to Hero [7c 2d]
+*** PRE-FLOP *** 
+Hero folds
+Dan-_X calls 0.02€
+Eve raises 0.06€ to 0.08€
+Fay folds
+Alice folds
+Bob.42 folds
+Dan-_X folds
+Eve collected 0.14€ from pot
+*** SUMMARY ***
+Total pot 0.14€ | No rake
+"""
+
 TOURNAMENT = """Winamax Poker - Tournament "Test" buyIn: 0.90€ + 0.10€ level: 1 - \
 HandId: #1-1-1 - Holdem no limit (10/20) - 2026/01/10 20:00:00 UTC
 Table: 'Test(1)#0' 6-max (real money) Seat #1 is the button

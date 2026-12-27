@@ -158,6 +158,42 @@ class Action(Base):
     all_in: Mapped[bool]
 
 
+class HandStats(Base):
+    """Réussites (`made`) et occasions (`chances`) de chaque stat, par joueur et par main.
+
+    Entièrement déduite des actions par `app.stats.counts`, qui peut la recalculer.
+    """
+
+    __tablename__ = "hand_stats"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["hand_id", "player_id"],
+            ["hand_players.hand_id", "hand_players.player_id"],
+            ondelete="CASCADE",
+        ),
+        Index(None, "player_id"),
+    )
+
+    hand_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    player_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    vpip_made: Mapped[int] = mapped_column(SmallInteger)
+    vpip_chances: Mapped[int] = mapped_column(SmallInteger)
+    pfr_made: Mapped[int] = mapped_column(SmallInteger)
+    pfr_chances: Mapped[int] = mapped_column(SmallInteger)
+    three_bet_made: Mapped[int] = mapped_column(SmallInteger)
+    three_bet_chances: Mapped[int] = mapped_column(SmallInteger)
+    fold_to_three_bet_made: Mapped[int] = mapped_column(SmallInteger)
+    fold_to_three_bet_chances: Mapped[int] = mapped_column(SmallInteger)
+    c_bet_made: Mapped[int] = mapped_column(SmallInteger)
+    c_bet_chances: Mapped[int] = mapped_column(SmallInteger)
+    fold_to_c_bet_made: Mapped[int] = mapped_column(SmallInteger)
+    fold_to_c_bet_chances: Mapped[int] = mapped_column(SmallInteger)
+    aggression_made: Mapped[int] = mapped_column(SmallInteger)
+    aggression_chances: Mapped[int] = mapped_column(SmallInteger)
+    wtsd_made: Mapped[int] = mapped_column(SmallInteger)
+    wtsd_chances: Mapped[int] = mapped_column(SmallInteger)
+
+
 class HandImportError(Base):
     """Journal des mains illisibles. Il est remplacé à chaque nouvelle lecture du fichier."""
 
