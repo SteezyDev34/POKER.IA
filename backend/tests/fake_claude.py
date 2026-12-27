@@ -31,10 +31,11 @@ class FakeClaude:
         )
 
     def _answer(self, request: httpx2.Request) -> httpx2.Response:
-        self.requests.append(json.loads(request.content))
+        asked = json.loads(request.content)
+        self.requests.append(asked)
         reply = self.replies.pop(0)
         if isinstance(reply, Callable):
-            reply = reply(self.requests[-1])
+            reply = reply(asked)
         if isinstance(reply, httpx2.Response):
             return reply
         if isinstance(reply, Exception):

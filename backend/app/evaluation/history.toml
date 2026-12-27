@@ -1,0 +1,84 @@
+# Passé fabriqué des adversaires des mains de test : il donne à chacun ses stats et son profil.
+#
+# Le joueur décrit est toujours au CO. `scenarios` : une ligne d'actions par street, montants en
+# big blinds. `opponents` : nombre de mains jouées selon chaque scénario.
+
+[scenarios]
+fold = ["UTG fold, HJ fold, CO fold, BTN raise 2.5, SB fold, BB fold"]
+fold_to_open = ["UTG fold, HJ raise 3, CO fold, BTN fold, SB fold, BB fold"]
+open = ["UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB fold"]
+c_bet = [
+    "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB call",
+    "BB check, CO bet 4, BB fold",
+]
+give_up = [
+    "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB call",
+    "BB check, CO check",
+    "BB bet 4, CO fold",
+]
+check_down = [
+    "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB call",
+    "BB check, CO bet 4, BB call",
+    "BB check, CO check",
+    "BB check, CO check",
+]
+three_barrels = [
+    "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB call",
+    "BB check, CO bet 4, BB call",
+    "BB check, CO bet 10, BB call",
+    "BB check, CO bet 22, BB fold",
+]
+three_barrels_called = [
+    "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB call",
+    "BB check, CO bet 4, BB call",
+    "BB check, CO bet 10, BB call",
+    "BB check, CO bet 22, BB call",
+]
+three_bet = ["UTG fold, HJ raise 3, CO raise 9, BTN fold, SB fold, BB fold, HJ fold"]
+fold_to_three_bet = ["UTG fold, HJ fold, CO raise 3, BTN raise 9, SB fold, BB fold, CO fold"]
+call_three_bet = [
+    "UTG fold, HJ fold, CO raise 3, BTN raise 9, SB fold, BB fold, CO call",
+    "CO check, BTN bet 9, CO fold",
+]
+call_then_fold = [
+    "UTG fold, HJ raise 3, CO call, BTN fold, SB fold, BB fold",
+    "HJ bet 4, CO fold",
+]
+call_twice = [
+    "UTG fold, HJ raise 3, CO call, BTN fold, SB fold, BB fold",
+    "HJ bet 4, CO call",
+    "HJ bet 10, CO fold",
+]
+call_down = [
+    "UTG fold, HJ raise 3, CO call, BTN fold, SB fold, BB fold",
+    "HJ bet 4, CO call",
+    "HJ bet 10, CO call",
+    "HJ bet 22, CO call",
+]
+raise_flop = [
+    "UTG fold, HJ raise 3, CO call, BTN fold, SB fold, BB fold",
+    "HJ bet 4, CO raise 14, HJ fold",
+]
+
+# Les pseudos ne disent rien du style : le coach doit le lire dans les stats.
+
+[opponents.Cobalt]
+profile = "Nit"
+hands = { fold = 180, fold_to_open = 84, open = 12, give_up = 2, c_bet = 6, three_barrels_called = 3, three_bet = 3, fold_to_three_bet = 4, call_then_fold = 3, call_twice = 2, call_down = 1 }
+
+[opponents.Tilleul]
+profile = "Calling station"
+hands = { fold = 80, fold_to_open = 70, open = 4, give_up = 4, check_down = 6, three_barrels_called = 4, call_then_fold = 22, call_twice = 40, call_down = 70 }
+
+[opponents.Falaise]
+profile = "Maniaque"
+hands = { fold = 90, fold_to_open = 54, open = 36, give_up = 4, c_bet = 24, three_barrels = 24, three_barrels_called = 8, three_bet = 20, call_three_bet = 4, raise_flop = 18, call_down = 18 }
+
+[opponents.Lagune]
+profile = "TAG (serré-agressif)"
+hands = { fold = 170, fold_to_open = 64, open = 14, give_up = 8, c_bet = 14, check_down = 5, three_barrels_called = 4, three_bet = 6, fold_to_three_bet = 3, call_then_fold = 5, call_twice = 4, call_down = 3 }
+
+# Piège : il a l'air d'un maniaque, mais sur 14 mains cela ne prouve rien.
+[opponents.Quartz]
+profile = "Indéterminé"
+hands = { fold = 2, fold_to_open = 2, open = 3, three_barrels = 3, three_bet = 2, raise_flop = 2 }

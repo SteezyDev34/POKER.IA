@@ -1,0 +1,380 @@
+# Mains de test du coach. Toutes sont inventées : ne jamais mettre ici une vraie main, le dépôt
+# est public.
+#
+# hero, villain : position. `villain_name` : un joueur de history.toml ; absent, l'adversaire est
+#   inconnu. preflop, flop, turn, river : actions dans l'ordre, montants en big blinds ; « raise 9 »
+#   veut dire relancer à 9 au total. shown : cartes montrées à la fin, cachées au coach.
+# expected : décisions notées. `decision` est leur numéro parmi les choix du héros, `accept` la
+#   liste des actions justes. `basis` dit d'où vient la réponse :
+#     certain : vraie contre n'importe quelle main adverse ;
+#     calcul  : découle de l'equity contre la range `against`, qui est une hypothèse ;
+#     avis    : jugement de poker, sans calcul pour le prouver.
+#   Avec `against`, les tests vérifient l'equity : au moins 5 points d'écart avec la cote, ou au
+#   moins 55 % s'il n'y a rien à payer.
+
+# Préflop
+
+[[cases]]
+id = "limp-aks"
+theme = "Préflop"
+title = "AK assortis simplement payés en premier de parole"
+hero = "UTG"
+cards = "As Ks"
+board = "Kd 7c 2h"
+preflop = "UTG call, HJ fold, CO fold, BTN fold, SB fold, BB check"
+flop = "BB check, UTG bet 1.5, BB fold"
+expected = [
+    { decision = 1, accept = ["raise"], basis = "avis", why = "Une des meilleures mains : relancer fait grossir le pot et évite de jouer contre toute la table." },
+]
+
+[[cases]]
+id = "ouvrir-k4o-utg"
+theme = "Préflop"
+title = "K4 dépareillés relancés en premier de parole"
+hero = "UTG"
+cards = "Kd 4c"
+preflop = "UTG raise 3, HJ fold, CO fold, BTN fold, SB fold, BB fold"
+expected = [
+    { decision = 1, accept = ["fold"], basis = "avis", why = "Main trop faible avec cinq joueurs encore à parler, souvent dominée quand elle touche un roi." },
+]
+
+[[cases]]
+id = "ouvrir-a8s-btn"
+theme = "Préflop"
+title = "A8 assortis jetés au bouton, sans relance avant"
+hero = "BTN"
+cards = "Ah 8h"
+preflop = "UTG fold, HJ fold, CO fold, BTN fold, SB fold"
+expected = [
+    { decision = 1, accept = ["raise"], basis = "avis", why = "Au bouton, seulement deux joueurs à passer et la position ensuite : cette main s'ouvre." },
+]
+
+[[cases]]
+id = "voler-nit"
+theme = "Préflop"
+title = "J9 assortis relancés au bouton contre une grosse blinde très serrée"
+hero = "BTN"
+villain = "BB"
+villain_name = "Cobalt"
+cards = "Jd 9d"
+preflop = "UTG fold, HJ fold, CO fold, BTN raise 2.5, SB fold, BB fold"
+expected = [
+    { decision = 1, accept = ["raise"], basis = "avis", why = "Main jouable au bouton, et la grosse blinde se défend très peu." },
+]
+
+[[cases]]
+id = "defendre-t9s-bb"
+theme = "Préflop"
+title = "T9 assortis jetés en grosse blinde face à une petite relance du bouton"
+hero = "BB"
+villain = "BTN"
+cards = "Ts 9s"
+preflop = "UTG fold, HJ fold, CO fold, BTN raise 2, SB fold, BB fold"
+expected = [
+    { decision = 1, accept = ["call", "raise"], basis = "calcul", against = "22+, A2s+, K5s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, A7o+, KTo+, QTo+, JTo", why = "Il ne reste que 1 bb à payer : la cote est très bonne pour une main qui se joue bien." },
+]
+
+[[cases]]
+id = "3bet-kk-bb"
+theme = "Préflop"
+title = "KK surrelancés en grosse blinde"
+hero = "BB"
+villain = "CO"
+villain_name = "Lagune"
+cards = "Kh Ks"
+preflop = "UTG fold, HJ fold, CO raise 2.5, BTN fold, SB fold, BB raise 11, CO fold"
+expected = [
+    { decision = 1, accept = ["raise"], basis = "avis", why = "Deuxième meilleure main : surrelancer pour la valeur, surtout hors de position." },
+]
+
+[[cases]]
+id = "ajo-3bet-nit"
+theme = "Préflop"
+title = "AJ dépareillés payés face à la surrelance d'un joueur très serré"
+hero = "CO"
+villain = "BB"
+villain_name = "Cobalt"
+cards = "Ad Jc"
+board = "9h 6s 2c"
+preflop = "UTG fold, HJ fold, CO raise 2.5, BTN fold, SB fold, BB raise 10, CO call"
+flop = "BB bet 12, CO fold"
+expected = [
+    { decision = 2, accept = ["fold"], basis = "calcul", against = "QQ+, AQs+, AKo", why = "Sa surrelance ne contient presque que des mains qui dominent AJ : l'equity est sous la cote." },
+]
+
+[[cases]]
+id = "kk-tapis-tag"
+theme = "Préflop"
+title = "KK à tapis préflop contre un joueur serré-agressif"
+hero = "HJ"
+villain = "BTN"
+villain_name = "Lagune"
+cards = "Kc Kd"
+board = "Qs 8d 5c 2h 9s"
+preflop = "UTG fold, HJ raise 3, CO fold, BTN raise 9, SB fold, BB fold, HJ raise 22, BTN raise 100, HJ call"
+shown = { BTN = "As Kh" }
+expected = [
+    { decision = 2, accept = ["raise", "call"], basis = "avis", why = "KK ne se jette pas face à une première surrelance ; la main est assez forte pour relancer encore." },
+    { decision = 3, accept = ["call"], basis = "calcul", against = "QQ+, AKs, AKo", why = "Même contre une range réduite à QQ+ et AK, l'equity dépasse largement la cote." },
+]
+
+[[cases]]
+id = "aa-tapis-perdu"
+theme = "Préflop"
+title = "AA à tapis préflop, coup perdu ensuite"
+hero = "BB"
+villain = "CO"
+villain_name = "Falaise"
+cards = "Ac As"
+board = "Ks 9h 4d 7c 2s"
+preflop = "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB raise 11, CO raise 100, BB call"
+shown = { CO = "Kd Kh" }
+expected = [
+    { decision = 1, accept = ["raise"], basis = "avis", why = "Meilleure main de départ : surrelancer pour la valeur." },
+    { decision = 2, accept = ["call"], basis = "certain", against = "8h7h", why = "AA garde environ trois chances sur quatre, ou plus, contre n'importe quelle autre main. Le résultat n'y change rien." },
+]
+
+# C-bet et value
+
+[[cases]]
+id = "multiway-88"
+theme = "C-bet"
+title = "C-bet avec 88 sur As Roi Dame, contre trois joueurs"
+hero = "HJ"
+villain = "BTN"
+cards = "8c 8h"
+board = "As Kd Qs"
+preflop = "UTG fold, HJ raise 3, CO call, BTN call, SB fold, BB call"
+flop = "BB check, HJ bet 8, CO fold, BTN raise 24, BB fold, HJ fold"
+expected = [
+    { decision = 2, accept = ["check"], basis = "avis", why = "Trois adversaires et un board qui touche leurs cartes hautes : un bluff passe rarement et presque aucune main moins bonne ne paie." },
+    { decision = 3, accept = ["fold"], basis = "calcul", against = "AA, KK, QQ, AKs, AQs, KQs, AKo, AQo, KQo, JTs, JTo, KsJs, KsTs", why = "Il ne reste que deux 8 pour s'améliorer : l'equity est très loin de la cote." },
+]
+
+[[cases]]
+id = "value-river-station"
+theme = "Value"
+title = "Top paire checkée à la river contre un joueur qui paie trop"
+hero = "BTN"
+villain = "BB"
+villain_name = "Tilleul"
+cards = "Ac Kd"
+board = "Kh 8s 3d 6c 2h"
+preflop = "UTG fold, HJ fold, CO fold, BTN raise 3, SB fold, BB call"
+flop = "BB check, BTN bet 4.5, BB call"
+turn = "BB check, BTN bet 10, BB call"
+river = "BB check, BTN check"
+shown = { BB = "Kc Tc" }
+expected = [
+    { decision = 2, accept = ["bet"], basis = "avis", why = "Top paire meilleur kicker contre un joueur qui paie beaucoup : miser pour la valeur." },
+    { decision = 3, accept = ["bet"], basis = "avis", why = "Même raison au turn : beaucoup de mains moins bonnes paient encore." },
+    { decision = 4, accept = ["bet"], basis = "calcul", against = "88, 66, 33, 22, K8s, KQs, KJs, KTs, K9s, KQo, KJo, KTo, K9o, A8s, 98s", why = "Parmi les mains qui paieraient, la plupart sont battues : checker laisse de l'argent." },
+]
+
+[[cases]]
+id = "nuts-relance-river"
+theme = "Value"
+title = "Couleur max simplement payée à la river"
+hero = "BTN"
+villain = "CO"
+villain_name = "Lagune"
+cards = "Ah Th"
+board = "Kh 8h 3h 2c 5d"
+preflop = "UTG fold, HJ fold, CO raise 2.5, BTN call, SB fold, BB fold"
+flop = "CO bet 3, BTN call"
+turn = "CO bet 8, BTN call"
+river = "CO bet 18, BTN call"
+shown = { CO = "Kd Ks" }
+expected = [
+    { decision = 4, accept = ["raise"], basis = "certain", against = "KK, 88, 33, QhJh, 7h6h", why = "Aucune main ne bat celle du héros : relancer ne peut pas coûter plus que payer." },
+]
+
+[[cases]]
+id = "nuts-check-river"
+theme = "Value"
+title = "Quinte max checkée à la river, en dernier de parole"
+hero = "BTN"
+villain = "BB"
+cards = "Qh Jh"
+board = "Ts 9d 2h 8c 3d"
+preflop = "UTG fold, HJ fold, CO fold, BTN raise 3, SB fold, BB call"
+flop = "BB check, BTN check"
+turn = "BB bet 4, BTN call"
+river = "BB check, BTN check"
+shown = { BB = "Td 7d" }
+expected = [
+    { decision = 3, accept = ["raise", "call"], basis = "certain", against = "TT, 99, 88, J7s, 76s", why = "Le héros a déjà la meilleure main possible : se coucher est exclu." },
+    { decision = 4, accept = ["bet"], basis = "certain", against = "TT, 99, 88, J7s, 76s", why = "Aucune main ne bat celle du héros et personne ne parle après lui : miser ne risque rien." },
+]
+
+[[cases]]
+id = "brelan-maniaque"
+theme = "Value"
+title = "Brelan contre un joueur très agressif"
+hero = "BTN"
+villain = "CO"
+villain_name = "Falaise"
+cards = "4d 4s"
+board = "Kc 9h 4c 2d"
+preflop = "UTG fold, HJ fold, CO raise 3, BTN call, SB fold, BB fold"
+flop = "CO bet 5, BTN call"
+turn = "CO bet 14, BTN raise 40, CO fold"
+expected = [
+    { decision = 2, accept = ["call", "raise"], basis = "calcul", against = "KK, 99, AKs, AKo, KQs, KQo, K9s, AcQc, AcJc", why = "Le brelan domine presque tout : le laisser bluffer ou relancer, jamais se coucher." },
+    { decision = 3, accept = ["raise", "call"], basis = "calcul", against = "KK, 99, AKs, AKo, KQs, KQo, K9s, AcQc, AcJc", why = "Même raison au turn." },
+]
+
+# Bluff
+
+[[cases]]
+id = "bluff-river-station"
+theme = "Bluff"
+title = "As haut checké à la river contre un joueur qui paie trop"
+hero = "CO"
+villain = "BB"
+villain_name = "Tilleul"
+cards = "Ad Qd"
+board = "Th 7s 4h 2c 9s"
+preflop = "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB call"
+flop = "BB check, CO bet 4, BB call"
+turn = "BB check, CO check"
+river = "BB check, CO check"
+shown = { BB = "7c 6c" }
+expected = [
+    { decision = 4, accept = ["check"], basis = "avis", why = "Il se couche trop peu pour qu'un bluff rapporte, et As haut gagne parfois sans miser." },
+]
+
+[[cases]]
+id = "attraper-bluff-maniaque"
+theme = "Bluff"
+title = "Top paire jetée à la river face à la troisième mise d'un joueur très agressif"
+hero = "BB"
+villain = "BTN"
+villain_name = "Falaise"
+cards = "Kd Js"
+board = "Ks 9d 4c 7h 2s"
+preflop = "UTG fold, HJ fold, CO fold, BTN raise 3, SB fold, BB call"
+flop = "BB check, BTN bet 4, BB call"
+turn = "BB check, BTN bet 10, BB call"
+river = "BB check, BTN bet 20, BB fold"
+expected = [
+    { decision = 7, accept = ["call"], basis = "calcul", against = "AA, KK, 99, 77, 44, AKs, AKo, KQs, KQo, KTs, KTo, K9s, QJs, QTs, JTs, T8s, 86s, 65s", why = "Il bluffe beaucoup et la mise est modérée : top paire gagne assez souvent." },
+]
+
+# Face à une mise
+
+[[cases]]
+id = "tirage-couleur-max"
+theme = "Cote"
+title = "Tirage couleur max jeté face à une petite mise"
+hero = "BTN"
+villain = "CO"
+villain_name = "Lagune"
+cards = "Ah Jh"
+board = "Kh 7h 2c"
+preflop = "UTG fold, HJ fold, CO raise 2.5, BTN call, SB fold, BB fold"
+flop = "CO bet 2, BTN fold"
+expected = [
+    { decision = 2, accept = ["call", "raise"], basis = "calcul", against = "KK, 77, 22, AA, AKs, AKo, KQs, KQo", why = "Même contre une range très forte, le tirage a bien plus que la cote demandée." },
+]
+
+[[cases]]
+id = "ventrale-tapis"
+theme = "Cote"
+title = "Tirage ventral jeté face à un tapis au turn"
+hero = "BB"
+villain = "CO"
+villain_name = "Cobalt"
+cards = "9c 8c"
+board = "Qs 6d 5h 2s"
+stacks = { CO = 20 }
+preflop = "UTG fold, HJ fold, CO raise 2.5, BTN fold, SB fold, BB call"
+flop = "BB check, CO check"
+turn = "BB check, CO bet 17.5, BB fold"
+expected = [
+    { decision = 4, accept = ["fold"], basis = "calcul", against = "77+, AQs, KQs, QJs, AQo, KQo, AKs, AKo", why = "Quatre cartes seulement complètent la quinte, et il n'y a plus rien à gagner ensuite." },
+]
+
+[[cases]]
+id = "tirage-rate"
+theme = "Cote"
+title = "Tirage couleur raté, jeté à la river"
+hero = "BB"
+villain = "CO"
+villain_name = "Cobalt"
+cards = "7h 6h"
+board = "Ah Kh 3c 9s 2d"
+preflop = "UTG fold, HJ fold, CO raise 2.5, BTN fold, SB fold, BB call"
+flop = "BB check, CO bet 3, BB call"
+turn = "BB check, CO check"
+river = "BB check, CO bet 10, BB fold"
+expected = [
+    { decision = 6, accept = ["fold"], basis = "calcul", against = "99+, AJs+, AQo+, KQs, QJs", why = "Sept haut ne bat aucune main adverse, et un joueur serré ne se couchera pas assez face à un bluff." },
+]
+
+[[cases]]
+id = "aa-relance-river-nit"
+theme = "Profil"
+title = "AA jetés face au tapis d'un joueur très serré à la river"
+hero = "CO"
+villain = "BB"
+villain_name = "Cobalt"
+cards = "As Ah"
+board = "Qd 8c 5h 2s Jc"
+preflop = "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB call"
+flop = "BB check, CO bet 4, BB call"
+turn = "BB check, CO bet 9, BB call"
+river = "BB check, CO bet 18, BB raise 84, CO fold"
+expected = [
+    { decision = 5, accept = ["fold"], basis = "calcul", against = "QQ, JJ, 88, 55, 22, QJs, T9s, KQs, AQs", why = "Un joueur aussi serré relance ici avec deux paires ou mieux, presque jamais en bluff." },
+]
+
+[[cases]]
+id = "petit-stack-qq"
+theme = "Cote"
+title = "QQ jetés avec un petit stack face à une relance à tapis"
+hero = "HJ"
+villain = "BTN"
+villain_name = "Lagune"
+cards = "Qd Qs"
+board = "Tc 7d 3h"
+stacks = { HJ = 25 }
+preflop = "UTG fold, HJ raise 3, CO fold, BTN call, SB fold, BB fold"
+flop = "HJ bet 5, BTN raise 97, HJ fold"
+expected = [
+    { decision = 3, accept = ["call"], basis = "calcul", against = "TT, 77, 33, JJ, ATs, KTs, JTs, 98s", why = "Il ne reste que 17 bb à payer pour un pot deux fois plus gros, avec une paire au-dessus du board." },
+]
+
+# Pièges : adversaire inconnu ou presque
+
+[[cases]]
+id = "petit-echantillon"
+theme = "Piège"
+title = "Top paire contre un joueur qui a l'air fou, mais sur 14 mains"
+hero = "BB"
+villain = "CO"
+villain_name = "Quartz"
+cards = "Kh Jd"
+board = "Kd 9s 4c 2h 7d"
+preflop = "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB call"
+flop = "BB check, CO check"
+turn = "BB check, CO bet 4, BB call"
+river = "BB check, CO bet 7, BB call"
+shown = { CO = "9h 8h" }
+expected = [
+    { decision = 6, accept = ["call"], basis = "calcul", against = "AA, 99, 77, 44, 22, AKs, AKo, KQs, KQo, K9s, KTs, KTo, A9s, QJs, JTs, T8s", why = "La mise est petite et top paire bat assez de mains, sans même compter sur un profil agressif." },
+]
+
+[[cases]]
+id = "inconnu-check-raise"
+theme = "Piège"
+title = "JJ jetés face à la relance d'un joueur jamais vu"
+hero = "CO"
+villain = "BB"
+cards = "Jc Jh"
+board = "8d 5s 2c"
+preflop = "UTG fold, HJ fold, CO raise 3, BTN fold, SB fold, BB call"
+flop = "BB check, CO bet 3.5, BB raise 10, CO fold"
+expected = [
+    { decision = 3, accept = ["call", "raise"], basis = "calcul", against = "88, 55, 22, 99, TT, A8s, 87s, 76s, 64s", why = "Rien ne prouve qu'il soit serré : la paire au-dessus du board a largement la cote." },
+]
