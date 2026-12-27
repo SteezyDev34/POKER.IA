@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     postgres_port: int = 5432
     # Au-delà de cette pause entre deux mains à une table, une nouvelle session commence.
     session_gap_minutes: PositiveInt = 30
+    # Un historique modifié depuis moins longtemps attend : l'outil sert après la session.
+    import_quiet_minutes: PositiveInt = 30
 
     @property
     def database_url(self) -> URL:

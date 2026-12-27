@@ -2,7 +2,7 @@
 
 import argparse
 import sys
-from datetime import date, datetime, time, timedelta
+from datetime import date
 
 from sqlalchemy.orm import Session
 
@@ -74,15 +74,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    def midnight(day: date) -> datetime:
-        """Minuit à l'heure de l'ordinateur."""
-        return datetime.combine(day, time()).astimezone()
-
-    hands = HandFilter(
-        session_id=args.session,
-        since=midnight(args.du) if args.du else None,
-        until=midnight(args.au + timedelta(days=1)) if args.au else None,
-    )
+    hands = HandFilter.for_days(args.session, args.du, args.au)
     with Session(get_engine()) as db:
         if args.recalculer:
             recompute_stats(db)

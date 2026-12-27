@@ -208,3 +208,14 @@ class HandImportError(Base):
     date_import: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class AppSettings(Base):
+    """Réglages modifiables dans l'interface. Une seule ligne."""
+
+    __tablename__ = "app_settings"
+    __table_args__ = (CheckConstraint("id = 1", name="single_row"),)
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    # Dossier des historiques. Il peut changer à tout moment : ne jamais l'écrire dans le code.
+    history_folder: Mapped[str | None] = mapped_column(Text)
