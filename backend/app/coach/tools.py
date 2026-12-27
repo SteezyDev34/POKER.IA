@@ -235,8 +235,20 @@ def _get_hand(context: ToolContext, arguments: HandArguments) -> Any:
             f"({horizon.hand_id}) : le héros ne pouvait pas la connaître."
         )
     hand = get_hand(context.db, arguments.hand_id)
+    if hand is None:
+        return None
     # Le texte d'origine répète tout le reste.
-    return hand.model_dump(exclude={"raw_text"}) if hand else None
+    detail = hand.model_dump(exclude={"raw_text"})
+    if hand.id == context.reviewed_hand_id:
+        # Une décision se juge sans connaître la fin du coup.
+        for key in ("pot_bb", "rake_bb"):
+            del detail[key]
+        for player in detail["players"]:
+            del player["result_bb"]
+            if not player["is_hero"]:
+                player["cards"] = None
+        detail["hidden"] = "Cartes adverses et résultats masqués : c'est la main analysée."
+    return detail
 
 
 def _calc_equity(_: ToolContext, arguments: EquityArguments) -> Any:
@@ -305,7 +317,7 @@ TOOLS = {
             "la devise de la table. Chaque action donne le pot juste avant elle (pot_before_bb) "
             "et le montant à payer (to_call_bb), à passer tels quels à pot_odds. Attention : le "
             "board, les cartes montrées et les résultats n'étaient pas connus du héros au moment "
-            "de ses décisions.",
+            "de ses décisions. Pour la main analysée, cartes adverses et résultats sont masqués.",
             HandArguments,
             _get_hand,
         ),
@@ -387,15 +399,15 @@ TOOLS = {
 }
 
 
-def _without_titles(schema: Any) -> Any:
+def without_titles(schema: Any) -> Any:
     """Retire les titres ajoutés par Pydantic : ils répètent le nom des paramètres."""
     if isinstance(schema, dict):
         return {
-            key: _without_titles(value)
+            key: without_titles(value)
             for key, value in schema.items()
             if not (key == "title" and isinstance(value, str))
         }
-    return [_without_titles(item) for item in schema] if isinstance(schema, list) else schema
+    return [without_titles(item) for item in schema] if isinstance(schema, list) else schema
 
 
 def tool_definitions() -> list[dict[str, Any]]:
@@ -405,7 +417,7 @@ def tool_definitions() -> list[dict[str, Any]]:
             "name": tool.name,
             "description": tool.description,
             "strict": True,
-            "input_schema": _without_titles(tool.arguments.model_json_schema()),
+            "input_schema": without_titles(tool.arguments.model_json_schema()),
         }
         for tool in TOOLS.values()
         if tool.enabled

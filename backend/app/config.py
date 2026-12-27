@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     session_gap_minutes: PositiveInt = 30
     # Un historique modifié depuis moins longtemps attend : l'outil sert après la session.
     import_quiet_minutes: PositiveInt = 30
+    # Sans clé, tout fonctionne sauf le coach.
+    anthropic_api_key: SecretStr = SecretStr("")
+    coach_model: str = "claude-opus-5-6"
+    # Nombre maximal d'appels au modèle pour une demande.
+    coach_max_iterations: PositiveInt = 15
 
     @property
     def database_url(self) -> URL:

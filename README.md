@@ -2,7 +2,7 @@
 
 Assistant de révision poker : il analysera les historiques de mains Winamax (cash game), profilera les adversaires et expliquera les erreurs. Il s'utilise **uniquement après la session**, jamais en temps réel.
 
-État actuel : import des historiques Winamax, stats et profils des joueurs, calcul d'equity, en ligne de commande et par une API locale. Pas encore d'interface.
+État actuel : import des historiques Winamax, stats et profils des joueurs, calcul d'equity et coach IA, par une API locale et en partie en ligne de commande. Pas encore d'interface.
 
 ## Installer
 
@@ -49,6 +49,10 @@ Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out »
 | `GET /hands/{id}` | une main complète, avec l'identifiant de chaque joueur |
 | `GET /players/{id}/profile` | stats, profil et nombre de mains d'un joueur |
 | `POST /equity` | equity contre une range et cote du pot |
+| `POST /hands/{id}/analysis` | faire analyser une main par le coach (payant) |
+| `GET /hands/{id}/analysis` | relire la dernière analyse d'une main |
+| `POST /coach/questions` | poser une question au coach (payant) |
+| `GET /coach/runs/{id}` | journal d'une demande : outils appelés, durées, tokens, coût estimé |
 
 **Dossier des historiques.** `GET /settings` propose les emplacements Winamax trouvés sur l'ordinateur. Un nouveau dossier n'est enregistré que s'il est lisible et contient des fichiers Winamax. Sur Mac, si l'accès est refusé, autoriser Terminal dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers.
 
@@ -99,9 +103,32 @@ Avec peu de mains, chaque stat est rapprochée de la moyenne des adversaires («
 
 Les stats sont enregistrées à l'import. `--recalculer` les refait toutes, utile si leur définition change.
 
+## Faire analyser une main par le coach
+
+Le coach utilise l'API Claude, payante à l'usage et séparée d'un abonnement Claude.
+
+1. Créer une clé sur https://platform.claude.com, y ajouter du crédit et fixer une limite de dépense.
+2. La coller dans `.env`, à la ligne `ANTHROPIC_API_KEY`. Elle ne doit aller nulle part ailleurs : ni dans le dépôt, ni dans un message.
+3. Relancer l'API.
+4. Dans http://localhost:8000/docs, trouver l'identifiant d'une main avec `GET /hands`, puis appeler `POST /hands/{id}/analysis`.
+
+**Ce que contient l'analyse.** Pour chaque décision du héros : l'action jouée et l'action recommandée, la range adverse estimée, l'equity contre cette range, l'equity nécessaire pour payer et l'écart entre les deux, l'ajustement au profil et la référence. Les folds préflop évidents sont ignorés. Le coach donne une equity, pas la stratégie optimale d'un solveur.
+
+**D'où viennent les chiffres.** L'equity et la cote affichées sont reprises du journal des outils, pas du texte de l'IA. Les autres pourcentages, montants en bb et écarts en points cités dans le texte sont comparés à ce journal : ceux qui n'y figurent pas sont renvoyés à l'IA pour correction, puis signalés dans `unverified_numbers` s'ils restent.
+
+**Jugé sans connaître la fin.** Les cartes adverses et le résultat de la main analysée sont cachés à l'IA.
+
+**Payé une seule fois.** Une analyse est enregistrée et relue gratuitement tant que le modèle, les consignes et les outils ne changent pas. `{"refresh": true}` la refait.
+
+**Après la session seulement.** Le coach refuse toute demande si une main de la base date de moins de 30 minutes (`IMPORT_QUIET_MINUTES`).
+
+**Données envoyées.** La main, les stats et les pseudos des joueurs partent vers l'API d'Anthropic. Le modèle par défaut, Claude Opus 5.6, impose leur conservation pendant 30 jours. `COACH_MODEL` permet d'en choisir un autre.
+
+Les consignes du coach sont dans `backend/app/coach/prompt.md`. À chaque modification voulue, augmenter `PROMPT_NUMBER` dans `agent.py`.
+
 ## Outils du coach
 
-Le coach (phase 2) ne calcule rien lui-même : il appelle les outils définis dans `backend/app/coach/tools.py`.
+Le coach ne calcule rien lui-même : il appelle les outils définis dans `backend/app/coach/tools.py`.
 
 | Outil | Rôle |
 | --- | --- |
@@ -126,6 +153,8 @@ La base doit tourner (`docker compose up --detach db` suffit). Les tests utilise
 cd backend
 uv run pytest
 ```
+
+Le coach y parle à une fausse API Claude : les tests ne coûtent rien et n'ont pas besoin de clé.
 
 GitHub lance les mêmes tests à chaque pull request.
 
