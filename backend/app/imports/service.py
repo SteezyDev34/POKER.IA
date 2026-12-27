@@ -1,12 +1,13 @@
 """Enregistre dans la base les mains lues par les parsers."""
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
+from threading import Lock
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -17,6 +18,9 @@ from app.parsers import find_parser
 from app.parsers.base import Failed, Skipped
 from app.parsers.model import ParsedHand
 from app.stats.counts import store_stats
+
+# Deux imports simultanés ajouteraient les mêmes mains : le second attend la fin du premier.
+IMPORT_LOCK = Lock()
 
 
 @dataclass
@@ -54,23 +58,40 @@ def find_files(paths: Iterable[Path]) -> list[Path]:
 
 def import_files(db: Session, files: Iterable[Path], session_gap: timedelta) -> ImportReport:
     """Importe des fichiers, un par transaction : un fichier refusé n'annule pas les autres."""
+
+    def contents() -> Iterator[tuple[str, bytes | OSError]]:
+        for path in files:
+            try:
+                yield path.name, path.read_bytes()
+            except OSError as error:
+                yield path.name, error
+
+    return import_contents(db, contents(), session_gap)
+
+
+def import_contents(
+    db: Session, contents: Iterable[tuple[str, bytes | OSError]], session_gap: timedelta
+) -> ImportReport:
+    """Importe des fichiers déjà lus : (nom, contenu, ou l'erreur de lecture)."""
     report = ImportReport()
     seen: list[ParsedHand] = []
-    for path in files:
-        report.files += 1
-        try:
-            # Le BOM éventuel est retiré ; PostgreSQL refuse le caractère nul.
-            text = path.read_bytes().decode("utf-8-sig")
-            if "\0" in text:
-                raise ValueError("caractère nul")
-        except OSError as error:
-            report.unreadable_files.append((path.name, f"lecture impossible : {error.strerror}"))
-            continue
-        except ValueError:
-            report.unreadable_files.append((path.name, "ce n'est pas un texte UTF-8"))
-            continue
-        seen.extend(_import_text(db, path.name, text, session_gap, report))
-        db.commit()
+    with IMPORT_LOCK:
+        for name, content in contents:
+            report.files += 1
+            if isinstance(content, OSError):
+                reason = f"lecture impossible : {content.strerror}"
+                report.unreadable_files.append((name, reason))
+                continue
+            try:
+                # Le BOM éventuel est retiré ; PostgreSQL refuse le caractère nul.
+                text = content.decode("utf-8-sig")
+                if "\0" in text:
+                    raise ValueError("caractère nul")
+            except ValueError:
+                report.unreadable_files.append((name, "ce n'est pas un texte UTF-8"))
+                continue
+            seen.extend(_import_text(db, name, text, session_gap, report))
+            db.commit()
     report.gaps = find_gaps(seen, session_gap)
     return report
 

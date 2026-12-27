@@ -1,0 +1,144 @@
+from datetime import timedelta
+from pathlib import Path
+from typing import Self
+
+from fastapi import APIRouter, HTTPException, UploadFile, status
+from pydantic import BaseModel, Field
+
+from app.config import get_settings
+from app.db.session import SessionDep
+from app.imports.folder import (
+    FolderError,
+    get_history_folder,
+    history_files,
+    scan_folder,
+    set_history_folder,
+    suggest_folders,
+)
+from app.imports.service import ImportReport, import_contents
+
+router = APIRouter()
+
+
+class FailedHand(BaseModel):
+    file: str
+    hand_number: str | None
+    reason: str
+
+
+class UnreadableFile(BaseModel):
+    file: str
+    reason: str
+
+
+class ImportResult(BaseModel):
+    """Bilan d'import."""
+
+    files: int
+    # Mains de cash game lues : nouvelles et doublons.
+    read: int
+    added: int
+    duplicates: int
+    # Mains hors cash game Hold'em, par raison.
+    skipped: dict[str, int]
+    failed: list[FailedHand]
+    unreadable_files: list[UnreadableFile]
+    gaps: list[str]
+
+    @classmethod
+    def from_report(cls, report: ImportReport, **more: object) -> Self:
+        return cls(
+            files=report.files,
+            read=report.read,
+            added=report.added,
+            duplicates=report.duplicates,
+            skipped=dict(report.skipped),
+            failed=[
+                FailedHand(file=name, hand_number=hand.hand_number, reason=hand.reason)
+                for name, hand in report.failed
+            ],
+            unreadable_files=[
+                UnreadableFile(file=name, reason=reason) for name, reason in report.unreadable_files
+            ],
+            gaps=report.gaps,
+            **more,
+        )
+
+
+class ScanResult(ImportResult):
+    # Fichiers modifiés trop récemment, laissés pour plus tard.
+    waiting: list[str]
+
+
+class SettingsResponse(BaseModel):
+    history_folder: str | None
+    # Le dossier est-il lisible en ce moment ?
+    folder_ok: bool
+    message: str
+    # Emplacements connus qui existent sur cet ordinateur, à proposer sans les imposer.
+    suggestions: list[str]
+
+
+class SettingsUpdate(BaseModel):
+    history_folder: str = Field(
+        min_length=1, max_length=4096, examples=["~/Documents/winamax/accounts/COMPTE/history"]
+    )
+
+
+def session_gap() -> timedelta:
+    return timedelta(minutes=get_settings().session_gap_minutes)
+
+
+@router.post("/imports", tags=["import"])
+def import_uploads(db: SessionDep, files: list[UploadFile]) -> ImportResult:
+    """Importe un ou plusieurs fichiers d'historique envoyés à la main."""
+    contents = ((file.filename or "sans nom", file.file.read()) for file in files)
+    return ImportResult.from_report(import_contents(db, contents, session_gap()))
+
+
+@router.post(
+    "/imports/scan",
+    tags=["import"],
+    responses={status.HTTP_409_CONFLICT: {"description": "Dossier non réglé ou inaccessible"}},
+)
+def scan(db: SessionDep) -> ScanResult:
+    """Importe les nouvelles mains du dossier réglé. Les mains déjà importées sont gardées."""
+    folder = get_history_folder(db)
+    if folder is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Aucun dossier d'historiques n'est réglé.")
+    quiet = timedelta(minutes=get_settings().import_quiet_minutes)
+    try:
+        report = scan_folder(db, Path(folder), session_gap(), quiet)
+    except FolderError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+    return ScanResult.from_report(report.imported, waiting=report.waiting)
+
+
+@router.get("/settings", tags=["réglages"])
+def read_settings(db: SessionDep) -> SettingsResponse:
+    """Donne le dossier des historiques et son état actuel."""
+    folder = get_history_folder(db)
+    ok, message = False, "Aucun dossier d'historiques n'est réglé."
+    if folder is not None:
+        try:
+            message = f"{len(history_files(Path(folder)))} fichier(s) trouvé(s)"
+            ok = True
+        except FolderError as error:
+            message = str(error)
+    return SettingsResponse(
+        history_folder=folder, folder_ok=ok, message=message, suggestions=suggest_folders()
+    )
+
+
+@router.put(
+    "/settings",
+    tags=["réglages"],
+    responses={status.HTTP_400_BAD_REQUEST: {"description": "Dossier refusé"}},
+)
+def update_settings(db: SessionDep, update: SettingsUpdate) -> SettingsResponse:
+    """Change le dossier des historiques, après avoir vérifié qu'il contient des mains Winamax."""
+    try:
+        set_history_folder(db, update.history_folder)
+    except FolderError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
+    return read_settings(db)

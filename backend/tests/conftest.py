@@ -12,7 +12,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db.session import get_engine
+from app.db.session import get_engine, get_session
 from app.main import app
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -57,3 +57,11 @@ def db(engine: Engine) -> Iterator[Session]:
         with Session(connection, join_transaction_mode="create_savepoint") as session:
             yield session
         transaction.rollback()
+
+
+@pytest.fixture
+def api(client: TestClient, db: Session) -> Iterator[TestClient]:
+    """Client de l'API dont les écritures sont annulées à la fin du test."""
+    app.dependency_overrides[get_session] = lambda: db
+    yield client
+    app.dependency_overrides.clear()

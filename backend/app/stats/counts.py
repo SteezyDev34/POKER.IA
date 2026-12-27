@@ -7,9 +7,10 @@ sans relire toutes les actions. Après un changement de définition : `recompute
 import enum
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
+from typing import Self
 
-from sqlalchemy import and_, delete, func, select, text
+from sqlalchemy import ColumnElement, and_, delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.db.models import Hand, HandPlayer, HandStats, Player
@@ -61,6 +62,32 @@ class HandFilter:
     # Dates avec fuseau : `since` compris, `until` exclu.
     since: datetime | None = None
     until: datetime | None = None
+
+    @classmethod
+    def for_days(
+        cls, session_id: int | None = None, first: date | None = None, last: date | None = None
+    ) -> Self:
+        """Du premier au dernier jour compris, à l'heure de l'ordinateur."""
+
+        def midnight(day: date) -> datetime:
+            return datetime.combine(day, time()).astimezone()
+
+        return cls(
+            session_id=session_id,
+            since=midnight(first) if first else None,
+            until=midnight(last + timedelta(days=1)) if last else None,
+        )
+
+    def conditions(self) -> list[ColumnElement[bool]]:
+        """Conditions SQL sur la table des mains."""
+        conditions = []
+        if self.session_id is not None:
+            conditions.append(Hand.session_id == self.session_id)
+        if self.since is not None:
+            conditions.append(Hand.date >= self.since)
+        if self.until is not None:
+            conditions.append(Hand.date < self.until)
+        return conditions
 
 
 # Une ligne par joueur et par main, pour les mains qui n'en ont pas encore.
@@ -210,12 +237,7 @@ def count_stats(
     )
     if player_id is not None:
         query = query.where(Player.id == player_id)
-    if hands.session_id is not None:
-        query = query.where(Hand.session_id == hands.session_id)
-    if hands.since is not None:
-        query = query.where(Hand.date >= hands.since)
-    if hands.until is not None:
-        query = query.where(Hand.date < hands.until)
+    query = query.where(*hands.conditions())
     return [
         PlayerCounts(
             player_id=row["id"],

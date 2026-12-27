@@ -2,7 +2,7 @@
 
 Assistant de révision poker : il analysera les historiques de mains Winamax (cash game), profilera les adversaires et expliquera les erreurs. Il s'utilise **uniquement après la session**, jamais en temps réel.
 
-État actuel : import des historiques Winamax, stats et profils des joueurs, en ligne de commande. Pas encore d'interface.
+État actuel : import des historiques Winamax, stats et profils des joueurs, calcul d'equity, en ligne de commande et par une API locale. Pas encore d'interface.
 
 ## Installer
 
@@ -19,15 +19,42 @@ Ouvrir `.env` et remplacer le mot de passe avant le premier lancement : PostgreS
 ## Lancer
 
 ```sh
-docker compose up --build
+docker compose up --detach db
+cd backend
+uv run alembic upgrade head
+uv run uvicorn app.main:app
 ```
 
-Cette commande démarre PostgreSQL avec pgvector, applique les migrations, puis lance l'API :
+La base tourne dans Docker et l'API directement sur l'ordinateur, car depuis Docker elle ne verrait pas le dossier des historiques :
 
 - http://localhost:8000/health doit répondre `{"status":"ok","database":"ok"}`
 - http://localhost:8000/docs liste les routes de l'API
 
-`Ctrl+C` arrête tout. Les données sont conservées. `docker compose down --volumes` les **efface définitivement**.
+`Ctrl+C` arrête l'API et `docker compose stop` la base. Les données sont conservées. `docker compose down --volumes` les **efface définitivement**.
+
+`docker compose up --build` lance aussi l'API dans Docker. Tout y fonctionne, sauf la lecture du dossier des historiques.
+
+L'API n'a pas de mot de passe : ne pas la rendre accessible depuis internet.
+
+## Utiliser l'API
+
+Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out ».
+
+| Route | Rôle |
+| --- | --- |
+| `GET /settings`, `PUT /settings` | lire ou changer le dossier des historiques |
+| `POST /imports/scan` | importer les nouvelles mains de ce dossier |
+| `POST /imports` | importer des fichiers choisis à la main |
+| `GET /hands` | lister les mains : jours, session, position et résultat du héros |
+| `GET /hands/{id}` | une main complète, avec l'identifiant de chaque joueur |
+| `GET /players/{id}/profile` | stats, profil et nombre de mains d'un joueur |
+| `POST /equity` | equity contre une range et cote du pot |
+
+**Dossier des historiques.** `GET /settings` propose les emplacements Winamax trouvés sur l'ordinateur. Un nouveau dossier n'est enregistré que s'il est lisible et contient des fichiers Winamax. Sur Mac, si l'accès est refusé, autoriser Terminal dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers.
+
+**Après la session seulement.** Un fichier modifié depuis moins de 30 minutes n'est pas encore importé par `/imports/scan`. Ce délai se règle avec `IMPORT_QUIET_MINUTES` dans `.env`.
+
+**Equity.** Dès le flop, le résultat est exact. Préflop, c'est une simulation d'un million de tirages, juste à environ 0,1 point près. Les ranges pondérées ne sont pas gérées.
 
 ## Importer des mains
 
@@ -112,7 +139,8 @@ backend/app/
   parsers/   lecture des historiques de mains (une classe par salle)
   imports/   enregistrement des mains et regroupement en sessions
   stats/     statistiques et profils
-  equity/    calculs d'equity
+  hands/     liste et détail des mains
+  equity/    calculs d'equity et de cote
   coach/     coach LLM et ses outils
 backend/migrations/   évolutions de la base
 backend/tests/        tests automatiques
