@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, pool
 
 from app.config import get_settings
 from app.db.base import Base
+from app.db.models import Hand  # noqa: F401 (déclare les tables auprès de Base)
 
 config = context.config
 if config.config_file_name is not None:

@@ -2,7 +2,7 @@
 
 Assistant de révision poker : il analysera les historiques de mains Winamax (cash game), profilera les adversaires et expliquera les erreurs. Il s'utilise **uniquement après la session**, jamais en temps réel.
 
-État actuel : base technique seulement (API, base de données, migrations, tests).
+État actuel : base technique et import des historiques Winamax en ligne de commande. Pas encore de stats ni d'interface.
 
 ## Installer
 
@@ -28,6 +28,22 @@ Cette commande démarre PostgreSQL avec pgvector, applique les migrations, puis 
 - http://localhost:8000/docs liste les routes de l'API
 
 `Ctrl+C` arrête tout. Les données sont conservées. `docker compose down --volumes` les **efface définitivement**.
+
+## Importer des mains
+
+La base doit tourner. Indiquer un fichier `.txt`, plusieurs, ou un dossier entier :
+
+```sh
+cd backend
+uv run alembic upgrade head
+uv run python -m app.imports "/chemin/vers/le dossier/history"
+```
+
+Les fichiers sont seulement lus, jamais modifiés. Un bilan s'affiche : mains lues, nouvelles, doublons ignorés, mains en erreur avec la raison, trous dans l'historique. On peut relancer la commande sur les mêmes fichiers : seules les nouvelles mains sont ajoutées.
+
+- Seul le cash game Hold'em no limit en argent réel est importé. Tournois, Expresso et autres variantes sont ignorés et comptés.
+- Une main incohérente (par exemple des mises différentes du pot) n'est pas importée : elle va dans la table `import_errors`.
+- Après 30 minutes sans main à une table, une nouvelle session commence. Ce délai se règle avec `SESSION_GAP_MINUTES` dans `.env`.
 
 ## Tester
 
@@ -64,7 +80,8 @@ uv run uvicorn app.main:app --reload
 backend/app/
   api/       routes de l'API
   db/        connexion et tables
-  parsers/   lecture des historiques de mains
+  parsers/   lecture des historiques de mains (une classe par salle)
+  imports/   enregistrement des mains et regroupement en sessions
   stats/     statistiques et profils
   equity/    calculs d'equity
   coach/     coach LLM et ses outils
