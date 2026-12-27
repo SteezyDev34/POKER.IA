@@ -2,11 +2,15 @@
 
 Assistant de révision poker : il analysera les historiques de mains Winamax (cash game), profilera les adversaires et expliquera les erreurs. Il s'utilise **uniquement après la session**, jamais en temps réel.
 
-État actuel : import des historiques Winamax, stats et profils des joueurs, calcul d'equity et coach IA, par une API locale et en partie en ligne de commande. Pas encore d'interface.
+État actuel : import des historiques Winamax, stats et profils des joueurs, calcul d'equity, coach IA et interface web pour revoir ses mains. Tout tourne sur l'ordinateur.
 
 ## Installer
 
-Il faut [Docker Desktop](https://docs.docker.com/get-started/get-docker/) (lancé) et [uv](https://docs.astral.sh/uv/getting-started/installation/), qui installe lui-même la bonne version de Python.
+Il faut :
+
+- [Docker Desktop](https://docs.docker.com/get-started/get-docker/), lancé ;
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), qui installe lui-même la bonne version de Python ;
+- [Node.js](https://nodejs.org/fr/download) 22.18 ou plus récent, pour l'interface.
 
 ```sh
 git clone https://github.com/SteezyDev34/POKER.IA.git
@@ -17,6 +21,14 @@ cp .env.example .env
 Ouvrir `.env` et remplacer le mot de passe avant le premier lancement : PostgreSQL le retient à la création de la base.
 
 ## Lancer
+
+```sh
+./lancer.sh
+```
+
+Puis ouvrir http://localhost:3000. Le premier lancement est plus long : il installe ce qui manque. `Ctrl+C` arrête l'API et l'interface, `docker compose stop` la base. Les données sont conservées. `docker compose down --volumes` les **efface définitivement**.
+
+Pour lancer seulement l'API :
 
 ```sh
 docker compose up --detach db
@@ -30,11 +42,20 @@ La base tourne dans Docker et l'API directement sur l'ordinateur, car depuis Doc
 - http://localhost:8000/health doit répondre `{"status":"ok","database":"ok"}`
 - http://localhost:8000/docs liste les routes de l'API
 
-`Ctrl+C` arrête l'API et `docker compose stop` la base. Les données sont conservées. `docker compose down --volumes` les **efface définitivement**.
-
 `docker compose up --build` lance aussi l'API dans Docker. Tout y fonctionne, sauf la lecture du dossier des historiques.
 
-L'API n'a pas de mot de passe : ne pas la rendre accessible depuis internet.
+L'API et l'interface n'ont pas de mot de passe : ne pas les rendre accessibles depuis internet.
+
+## Utiliser l'interface
+
+1. **Indiquer le dossier des historiques.** Il est demandé au premier lancement, puis se change dans « Réglages ». « Tester » affiche le nombre de fichiers trouvés, sans rien enregistrer.
+2. **Importer.** « Importer les nouvelles mains » lit ce dossier ; « Ajouter des fichiers » prend des fichiers choisis à la main.
+3. **Ouvrir une main** dans la liste. Les flèches ← et → du clavier font avancer le coup.
+4. **Revoir ses décisions.** Cliquer sur une décision place la table à ce moment-là. Le pot et l'equity nécessaire s'affichent sans IA ; le verdict et les conseils demandent une analyse du coach, payante.
+5. **Regarder un joueur.** Cliquer sur son siège : profil général, session en cours, écarts notables et mains précédentes. Par défaut, seules les mains jouées avant celle-ci comptent, comme pour le coach.
+6. **Poser une question au coach.** Il connaît la main ouverte, son analyse et les dix derniers échanges à son sujet.
+
+Fermer la page pendant une analyse ne l'annule pas : elle se termine et s'affichera au retour.
 
 ## Utiliser l'API
 
@@ -47,11 +68,15 @@ Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out »
 | `POST /imports` | importer des fichiers choisis à la main |
 | `GET /hands` | lister les mains : jours, session, position et résultat du héros |
 | `GET /hands/{id}` | une main complète, avec l'identifiant de chaque joueur |
+| `GET /hands/{id}/players` | profils et mains précédentes des joueurs, tels qu'ils étaient avant la main |
 | `GET /players/{id}/profile` | stats, profil et nombre de mains d'un joueur |
+| `POST /settings/test` | contrôler un dossier sans l'enregistrer |
 | `POST /equity` | equity contre une range et cote du pot |
 | `POST /hands/{id}/analysis` | faire analyser une main par le coach (payant) |
 | `GET /hands/{id}/analysis` | relire la dernière analyse d'une main |
-| `POST /coach/questions` | poser une question au coach (payant) |
+| `GET /hands/{id}/coach` | décisions, analyse et questions déjà posées sur une main |
+| `POST /coach/questions` | poser une question au coach, avec `hand_id` pour parler d'une main (payant) |
+| `POST …/analysis/stream`, `POST /coach/questions/stream` | mêmes demandes, avec l'avancement ligne par ligne |
 | `GET /coach/runs/{id}` | journal d'une demande : outils appelés, durées, tokens, coût estimé |
 
 **Dossier des historiques.** `GET /settings` propose les emplacements Winamax trouvés sur l'ordinateur. Un nouveau dossier n'est enregistré que s'il est lisible et contient des fichiers Winamax. Sur Mac, si l'accès est refusé, autoriser Terminal dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers.
@@ -110,7 +135,7 @@ Le coach utilise l'API Claude, payante à l'usage et séparée d'un abonnement C
 1. Créer une clé sur https://platform.claude.com, y ajouter du crédit et fixer une limite de dépense.
 2. La coller dans `.env`, à la ligne `ANTHROPIC_API_KEY`. Elle ne doit aller nulle part ailleurs : ni dans le dépôt, ni dans un message.
 3. Relancer l'API.
-4. Dans http://localhost:8000/docs, trouver l'identifiant d'une main avec `GET /hands`, puis appeler `POST /hands/{id}/analysis`.
+4. Ouvrir une main dans l'interface et cliquer sur « Demander l'analyse au coach ».
 
 **Ce que contient l'analyse.** Pour chaque décision du héros : l'action jouée et l'action recommandée, la range adverse estimée, l'equity contre cette range, l'equity nécessaire pour payer et l'écart entre les deux, l'ajustement au profil et la référence. Les folds préflop évidents sont ignorés. Le coach donne une equity, pas la stratégie optimale d'un solveur.
 
@@ -156,6 +181,15 @@ uv run pytest
 
 Le coach y parle à une fausse API Claude : les tests ne coûtent rien et n'ont pas besoin de clé.
 
+Pour l'interface :
+
+```sh
+cd frontend
+npm run lint
+npm run typecheck
+npm test
+```
+
 GitHub lance les mêmes tests à chaque pull request.
 
 Pour vérifier aussi la lecture de vraies mains, les déposer dans `historiques/`, à la racine du projet. Ce dossier n'est jamais envoyé sur GitHub ; sans lui, ce contrôle est ignoré.
@@ -170,6 +204,16 @@ cd backend
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
 ```
+
+Dans un autre terminal, l'interface :
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+Elle s'attend à trouver l'API sur http://127.0.0.1:8000 ; la variable `API_URL` permet d'en indiquer une autre. Après une modification des routes de l'API, `npm run types` met à jour `frontend/lib/schema.d.ts`.
 
 | Besoin | Commande (dans `backend`) |
 | --- | --- |
@@ -192,7 +236,10 @@ backend/app/
   coach/     coach LLM et ses outils
 backend/migrations/   évolutions de la base
 backend/tests/        tests automatiques
-frontend/             interface web (phase 2)
+frontend/
+  app/       pages, et relais vers l'API
+  components/  écrans et panneaux
+  lib/       appels à l'API, replayer, textes
 data/                 PDF et autres données, jamais envoyés sur GitHub
 historiques/          vraies mains pour les tests, jamais envoyées sur GitHub
 ```

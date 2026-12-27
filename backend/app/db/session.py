@@ -1,4 +1,5 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 from functools import lru_cache
 from typing import Annotated
 
@@ -23,4 +24,12 @@ def get_session() -> Iterator[Session]:
         yield session
 
 
+def session_factory() -> Callable[[], AbstractContextManager[Session]]:
+    """Pour un travail qui continue même si la page qui l'a demandé est fermée."""
+    return lambda: Session(get_engine())
+
+
 SessionDep = Annotated[Session, Depends(get_session)]
+SessionFactoryDep = Annotated[
+    Callable[[], AbstractContextManager[Session]], Depends(session_factory)
+]

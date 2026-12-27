@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.db.session import SessionDep
 from app.imports.folder import (
     FolderError,
+    check_folder,
     get_history_folder,
     history_files,
     scan_folder,
@@ -77,12 +78,20 @@ class SettingsResponse(BaseModel):
     message: str
     # Emplacements connus qui existent sur cet ordinateur, à proposer sans les imposer.
     suggestions: list[str]
+    # Une clé API est-elle renseignée ? Sans elle, seul le coach ne répond pas.
+    coach_ready: bool
 
 
 class SettingsUpdate(BaseModel):
     history_folder: str = Field(
         min_length=1, max_length=4096, examples=["~/Documents/winamax/accounts/COMPTE/history"]
     )
+
+
+class FolderCheck(BaseModel):
+    ok: bool
+    # Nombre de fichiers trouvés, ou raison du refus.
+    message: str
 
 
 def session_gap() -> timedelta:
@@ -121,13 +130,31 @@ def read_settings(db: SessionDep) -> SettingsResponse:
     ok, message = False, "Aucun dossier d'historiques n'est réglé."
     if folder is not None:
         try:
-            message = f"{len(history_files(Path(folder)))} fichier(s) trouvé(s)"
+            message = _found(len(history_files(Path(folder))))
             ok = True
         except FolderError as error:
             message = str(error)
     return SettingsResponse(
-        history_folder=folder, folder_ok=ok, message=message, suggestions=suggest_folders()
+        history_folder=folder,
+        folder_ok=ok,
+        message=message,
+        suggestions=suggest_folders(),
+        coach_ready=bool(get_settings().anthropic_api_key.get_secret_value()),
     )
+
+
+def _found(files: int) -> str:
+    return f"{files} fichier(s) trouvé(s)"
+
+
+@router.post("/settings/test", tags=["réglages"])
+def try_folder(update: SettingsUpdate) -> FolderCheck:
+    """Contrôle un dossier sans rien enregistrer."""
+    try:
+        _, files = check_folder(update.history_folder)
+    except FolderError as error:
+        return FolderCheck(ok=False, message=str(error))
+    return FolderCheck(ok=True, message=_found(files))
 
 
 @router.put(

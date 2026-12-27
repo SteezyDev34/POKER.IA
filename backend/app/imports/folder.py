@@ -51,12 +51,17 @@ def get_history_folder(db: Session) -> str | None:
     return row.history_folder if row else None
 
 
-def set_history_folder(db: Session, folder: str) -> str:
-    """Contrôle puis enregistre le dossier. Lève FolderError sans rien changer s'il ne va pas."""
+def check_folder(folder: str) -> tuple[Path, int]:
+    """Chemin complet et nombre d'historiques. Lève FolderError si le dossier ne va pas."""
     path = Path(folder.strip()).expanduser()
     if not path.is_absolute():
         raise FolderError("Indiquer le chemin complet du dossier, qui commence par / ou ~.")
-    history_files(path)
+    return path, len(history_files(path))
+
+
+def set_history_folder(db: Session, folder: str) -> str:
+    """Contrôle puis enregistre le dossier. Lève FolderError sans rien changer s'il ne va pas."""
+    path, _ = check_folder(folder)
     # Un lien symbolique est gardé tel quel : il peut pointer ailleurs plus tard.
     db.merge(AppSettings(id=1, history_folder=str(path)))
     db.commit()

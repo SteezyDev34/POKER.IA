@@ -1,8 +1,10 @@
 """Décisions du héros qui méritent une analyse, avec ce qu'il voyait à ce moment-là."""
 
+from decimal import Decimal
+
 from pydantic import BaseModel
 
-from app.equity.service import RANKS, parse_cards
+from app.equity.service import RANKS, parse_cards, pot_odds
 from app.hands.queries import FORCED, HandDetail
 from app.parsers.model import ActionType, Street
 
@@ -35,6 +37,14 @@ class Decision(BaseModel):
     # Mise totale du héros sur la street après son action.
     played_total_bb: float
     all_in: bool
+
+
+def required_equity(decision: Decision) -> float | None:
+    """Equity nécessaire pour payer, en %, ou None si personne n'a misé."""
+    if decision.aggressor_id is None or not decision.to_call_bb:
+        return None
+    pot, to_call = Decimal(str(decision.pot_before_bb)), Decimal(str(decision.to_call_bb))
+    return round(pot_odds(pot, to_call).required_equity, 2)
 
 
 def key_decisions(hand: HandDetail) -> list[Decision]:

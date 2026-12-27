@@ -24,6 +24,7 @@ from app.coach.agent import (
 )
 from app.coach.decisions import Decision, key_decisions
 from app.coach.errors import CoachConflict, CoachError
+from app.coach.events import Listener, ignore_events
 from app.coach.numbers import numbers_in, unverified_numbers
 from app.coach.tools import without_titles
 from app.config import get_settings
@@ -147,7 +148,12 @@ def saved_analysis(db: Session, hand_id: int, current_only: bool = False) -> Han
     return None if run is None else HandAnalysis.model_validate(run.result)
 
 
-def analyse_hand(client: anthropic.Anthropic, db: Session, hand_id: int) -> HandAnalysis | None:
+def analyse_hand(
+    client: anthropic.Anthropic,
+    db: Session,
+    hand_id: int,
+    listener: Listener = ignore_events,
+) -> HandAnalysis | None:
     """Analyse la main et enregistre le résultat. None : la main n'existe pas."""
     hand = get_hand(db, hand_id)
     if hand is None:
@@ -158,10 +164,11 @@ def analyse_hand(client: anthropic.Anthropic, db: Session, hand_id: int) -> Hand
         raise CoachConflict("Aucune décision à analyser dans cette main.")
     if any(decision.hero_cards is None for decision in decisions):
         raise CoachConflict("Les cartes du héros sont inconnues : analyse impossible.")
-    _check_not_running(db, hand_id)
+    if running_request(db, RunKind.HAND, hand_id) is not None:
+        raise CoachConflict("Cette main est déjà en cours d'analyse.")
 
     with recorded_run(db, RunKind.HAND, prompt_version(SCHEMA), hand_id=hand_id) as run:
-        conversation = Conversation(client, db, run, SCHEMA)
+        conversation = Conversation(client, db, run, SCHEMA, listener)
         required = _required_equities(conversation, decisions)
         text = conversation.ask(_request(conversation, hand_id, decisions, required))
         for remaining in reversed(range(MAX_CORRECTIONS + 1)):
@@ -187,18 +194,17 @@ def analyse_hand(client: anthropic.Anthropic, db: Session, hand_id: int) -> Hand
     return analysis
 
 
-def _check_not_running(db: Session, hand_id: int) -> None:
-    """Évite de payer deux fois si la demande est envoyée deux fois de suite."""
+def running_request(db: Session, kind: RunKind, hand_id: int) -> CoachRun | None:
+    """Demande en cours sur cette main. Évite aussi de la payer deux fois."""
     # Au-delà, la demande a été interrompue sans pouvoir le noter.
     recent = datetime.now(UTC) - timedelta(seconds=2 * MAX_SECONDS)
-    running = select(CoachRun.id).where(
-        CoachRun.kind == RunKind.HAND,
+    running = select(CoachRun).where(
+        CoachRun.kind == kind,
         CoachRun.hand_id == hand_id,
         CoachRun.status == RunStatus.RUNNING,
         CoachRun.started_at > recent,
     )
-    if db.scalar(running.limit(1)) is not None:
-        raise CoachConflict("Cette main est déjà en cours d'analyse.")
+    return db.scalar(running.order_by(CoachRun.id.desc()).limit(1))
 
 
 def _required_equities(conversation: Conversation, decisions: list[Decision]) -> dict[int, float]:
