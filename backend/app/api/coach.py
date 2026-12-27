@@ -1,19 +1,30 @@
-from collections.abc import Callable
+import logging
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from queue import Empty, SimpleQueue
+from threading import Thread
+from typing import Annotated, Any, Literal
 
 import anthropic
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints
+from sqlalchemy.orm import Session
 
 from app.api.hands import NOT_FOUND, Id
 from app.coach.agent import get_client
+from app.coach.decisions import Decision, key_decisions, required_equity
 from app.coach.errors import CoachConflict, CoachError, CoachUnavailable
-from app.coach.question import Answer, answer_question
-from app.coach.review import HandAnalysis, analyse_hand, saved_analysis
+from app.coach.events import Listener, StepEvent, TextEvent, ignore_events
+from app.coach.question import Answer, Exchange, answer_question, hand_exchanges
+from app.coach.review import HandAnalysis, analyse_hand, running_request, saved_analysis
 from app.db.models import CoachRun, RunKind, RunStatus, StepKind
-from app.db.session import SessionDep
+from app.db.session import SessionDep, SessionFactoryDep
+from app.hands.queries import get_hand
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["coach"])
 
@@ -43,6 +54,60 @@ class QuestionRequest(BaseModel):
     question: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4_000)
     ]
+    # Main ouverte dans l'interface. Le coach la connaît, ainsi que les questions déjà posées.
+    hand_id: int | None = Field(None, ge=1, lt=2**63)
+
+
+class DecisionOdds(BaseModel):
+    decision: Decision
+    # En %. Vide si le héros n'avait rien à payer.
+    required_equity: float | None
+
+
+class CoachState(BaseModel):
+    """Tout ce qui est enregistré sur une main. Le lire ne coûte rien."""
+
+    decisions: list[DecisionOdds]
+    analysis: HandAnalysis | None
+    analysis_running: bool
+    exchanges: list[Exchange]
+    # Question dont la réponse se prépare.
+    pending_question: str | None
+
+
+class DoneEvent(BaseModel):
+    """Fin d'une demande réussie."""
+
+    type: Literal["done"] = "done"
+    result: HandAnalysis | Answer
+
+
+class ErrorEvent(BaseModel):
+    """Fin d'une demande en échec, avec le code HTTP que la route sans suivi aurait renvoyé."""
+
+    type: Literal["error"] = "error"
+    status: int
+    detail: str
+
+
+class PingEvent(BaseModel):
+    """Rien de neuf, mais le travail continue."""
+
+    type: Literal["ping"] = "ping"
+
+
+class CoachEvent(RootModel[StepEvent | TextEvent | DoneEvent | ErrorEvent | PingEvent]):
+    pass
+
+
+# Une réflexion peut durer : sans signe de vie, un intermédiaire couperait la connexion.
+PING_SECONDS = 10
+STREAMED = {
+    status.HTTP_200_OK: {
+        "model": CoachEvent,
+        "description": "Un événement JSON par ligne ; le dernier est `done` ou `error`",
+    }
+}
 
 
 class StepDetail(BaseModel):
@@ -80,13 +145,65 @@ class RunDetail(BaseModel):
     steps: list[StepDetail]
 
 
-def _failure(error: CoachError) -> HTTPException:
+def _failure_code(error: CoachError) -> int:
     code = status.HTTP_502_BAD_GATEWAY
     if isinstance(error, CoachConflict):
         code = status.HTTP_409_CONFLICT
     elif isinstance(error, CoachUnavailable):
         code = status.HTTP_503_SERVICE_UNAVAILABLE
-    return HTTPException(code, str(error))
+    return code
+
+
+def _analyse(
+    client: Callable[[], anthropic.Anthropic],
+    db: Session,
+    hand_id: int,
+    refresh: bool,
+    listener: Listener = ignore_events,
+) -> HandAnalysis | None:
+    analysis = None if refresh else saved_analysis(db, hand_id, current_only=True)
+    return analysis or analyse_hand(client(), db, hand_id, listener)
+
+
+def _follow(
+    sessions: Callable[[], AbstractContextManager[Session]],
+    work: Callable[[Session, Listener], HandAnalysis | Answer | None],
+) -> StreamingResponse:
+    """Lance le travail et envoie ce qui se passe, une ligne JSON par événement.
+
+    Le travail a son propre fil : si la page est fermée, une demande déjà payée se termine et
+    s'enregistre quand même.
+    """
+    events: SimpleQueue[BaseModel | None] = SimpleQueue()
+
+    def run() -> None:
+        try:
+            with sessions() as db:
+                result = work(db, events.put)
+            if result is None:
+                events.put(ErrorEvent(status=404, detail="Main introuvable."))
+            else:
+                events.put(DoneEvent(result=result))
+        except CoachError as error:
+            events.put(ErrorEvent(status=_failure_code(error), detail=str(error)))
+        except Exception:
+            logger.exception("Demande au coach en échec")
+            events.put(ErrorEvent(status=500, detail="Erreur interne de l'API."))
+        finally:
+            events.put(None)
+
+    def lines() -> Iterator[str]:
+        Thread(target=run, daemon=True).start()
+        while True:
+            try:
+                event = events.get(timeout=PING_SECONDS)
+            except Empty:
+                event = PingEvent()
+            if event is None:
+                return
+            yield event.model_dump_json() + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
 @router.post("/hands/{hand_id}/analysis", responses=NOT_FOUND | FAILURES)
@@ -95,13 +212,42 @@ def create_analysis(
 ) -> HandAnalysis:
     """Analyse une main terminée. Payant, sauf si la même analyse est déjà enregistrée."""
     try:
-        analysis = None if request.refresh else saved_analysis(db, hand_id, current_only=True)
-        analysis = analysis or analyse_hand(client(), db, hand_id)
+        analysis = _analyse(client, db, hand_id, request.refresh)
     except CoachError as error:
-        raise _failure(error) from error
+        raise HTTPException(_failure_code(error), str(error)) from error
     if analysis is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
     return analysis
+
+
+@router.post("/hands/{hand_id}/analysis/stream", responses=STREAMED)
+def follow_analysis(
+    sessions: SessionFactoryDep, client: ClientDep, hand_id: Id, request: AnalysisRequest
+) -> StreamingResponse:
+    """Même analyse, avec l'avancement au fur et à mesure. Payant dans les mêmes conditions."""
+    return _follow(
+        sessions,
+        lambda db, listener: _analyse(client, db, hand_id, request.refresh, listener),
+    )
+
+
+@router.get("/hands/{hand_id}/coach", responses=NOT_FOUND)
+def read_coach_state(db: SessionDep, hand_id: Id) -> CoachState:
+    """Décisions du héros, dernière analyse et questions déjà posées sur la main. Gratuit."""
+    hand = get_hand(db, hand_id)
+    if hand is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
+    pending = running_request(db, RunKind.QUESTION, hand_id)
+    return CoachState(
+        decisions=[
+            DecisionOdds(decision=decision, required_equity=required_equity(decision))
+            for decision in key_decisions(hand)
+        ],
+        analysis=saved_analysis(db, hand_id),
+        analysis_running=running_request(db, RunKind.HAND, hand_id) is not None,
+        exchanges=hand_exchanges(db, hand_id),
+        pending_question=pending.question if pending else None,
+    )
 
 
 @router.get("/hands/{hand_id}/analysis", responses=NOT_FOUND)
@@ -113,13 +259,29 @@ def read_analysis(db: SessionDep, hand_id: Id) -> HandAnalysis:
     return analysis
 
 
-@router.post("/coach/questions", responses=FAILURES)
+@router.post("/coach/questions", responses=NOT_FOUND | FAILURES)
 def ask_question(db: SessionDep, client: ClientDep, request: QuestionRequest) -> Answer:
     """Pose une question au coach. Payant."""
     try:
-        return answer_question(client(), db, request.question)
+        answer = answer_question(client(), db, request.question, request.hand_id)
     except CoachError as error:
-        raise _failure(error) from error
+        raise HTTPException(_failure_code(error), str(error)) from error
+    if answer is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
+    return answer
+
+
+@router.post("/coach/questions/stream", responses=STREAMED)
+def follow_question(
+    sessions: SessionFactoryDep, client: ClientDep, request: QuestionRequest
+) -> StreamingResponse:
+    """Même question, avec la réponse au fur et à mesure. Payant."""
+    return _follow(
+        sessions,
+        lambda db, listener: answer_question(
+            client(), db, request.question, request.hand_id, listener
+        ),
+    )
 
 
 @router.get("/coach/runs/{run_id}", responses=NOT_FOUND)

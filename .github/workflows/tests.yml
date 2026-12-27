@@ -32,3 +32,25 @@ jobs:
       - name: Journaux en cas d'échec
         if: failure()
         run: docker compose logs
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Vérifier que les types suivent l'API
+        run: |
+          npm run types
+          git diff --exit-code lib/schema.d.ts
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.coach.errors import CoachConflict, CoachError, CoachUnavailable
+from app.coach.events import Listener, StepEvent, TextEvent, ignore_events
 from app.coach.numbers import numbers_in
 from app.coach.pricing import estimate_cost
 from app.coach.tools import ToolContext, ToolResult, run_tool, tool_definitions
@@ -110,10 +111,12 @@ class Conversation:
         db: Session,
         run: CoachRun,
         schema: dict[str, Any] | None = None,
+        listener: Listener = ignore_events,
     ) -> None:
         self.client = client
         self.db = db
         self.run = run
+        self.listener = listener
         self.context = ToolContext(db, run.hand_id)
         self.messages: list[Any] = []
         self.model_calls = 0
@@ -126,6 +129,7 @@ class Conversation:
 
     def call_tool(self, name: str, arguments: dict[str, Any]) -> ToolResult:
         """Exécute un outil et le note dans le journal."""
+        self.listener(StepEvent(tool=name))
         started = monotonic()
         try:
             result = run_tool(self.context, name, arguments)
@@ -204,6 +208,7 @@ class Conversation:
                     raise CoachError(f"Le modèle s'est arrêté sans finir ({reason}).")
 
     def _send(self) -> Message:
+        self.listener(StepEvent(tool=None))
         model = self.run.model
         # Rend la connexion à la base pendant l'appel, qui peut durer.
         self.db.commit()
@@ -218,6 +223,10 @@ class Conversation:
                 output_config=self.output_config,
                 cache_control={"type": "ephemeral"},
             ) as stream:
+                # Un format imposé donne du JSON, illisible tant qu'il n'est pas complet.
+                if "format" not in self.output_config:
+                    for piece in stream.text_stream:
+                        self.listener(TextEvent(text=piece))
                 response = stream.get_final_message()
         except (anthropic.APIError, httpx2.HTTPError) as error:
             failure = _explain(error)

@@ -38,11 +38,14 @@ def test_folder_is_remembered_and_scanned(api: TestClient, tmp_path: Path) -> No
 
     saved = api.put("/settings", json={"history_folder": f"  {history} "})
     assert saved.status_code == 200
-    assert saved.json() == {
+    # Dépend du .env de l'ordinateur.
+    assert isinstance(saved.json()["coach_ready"], bool)
+    assert saved.json() | {"coach_ready": False} == {
         "history_folder": str(history),
         "folder_ok": True,
         "message": "1 fichier(s) trouvé(s)",
         "suggestions": [],
+        "coach_ready": False,
     }
     assert api.get("/settings").json() == saved.json()
 
@@ -153,3 +156,13 @@ def test_known_locations_are_suggested(home: Path) -> None:
     for folder in folders:
         folder.mkdir(parents=True)
     assert suggest_folders() == [str(folder) for folder in folders]
+
+
+def test_a_folder_can_be_tried_without_saving(api: TestClient, tmp_path: Path) -> None:
+    empty = api.post("/settings/test", json={"history_folder": str(tmp_path)}).json()
+    assert not empty["ok"] and "Aucun fichier Winamax" in empty["message"]
+
+    (tmp_path / "table.txt").write_text(make_hand(WALK), encoding="utf-8")
+    found = api.post("/settings/test", json={"history_folder": str(tmp_path)}).json()
+    assert found == {"ok": True, "message": "1 fichier(s) trouvé(s)"}
+    assert api.get("/settings").json()["history_folder"] is None

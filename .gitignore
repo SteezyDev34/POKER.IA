@@ -18,6 +18,8 @@ __pycache__/
 # Front
 node_modules/
 .next/
+next-env.d.ts
+*.tsbuildinfo
 dist/
 
 # Système et éditeurs

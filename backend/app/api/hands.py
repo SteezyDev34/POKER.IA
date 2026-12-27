@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.db.session import SessionDep
+from app.hands.players import TablePlayer, table_players
 from app.hands.queries import HandDetail, HandPage, HandSearch, Result, get_hand, list_hands
 from app.stats.counts import HandFilter
 from app.stats.profiles import PlayerProfile, player_profiles
@@ -48,6 +49,21 @@ def read_hand(db: SessionDep, hand_id: Id) -> HandDetail:
     if hand is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
     return hand
+
+
+@router.get("/hands/{hand_id}/players", tags=["mains"], responses=NOT_FOUND)
+def read_table_players(
+    db: SessionDep,
+    hand_id: Id,
+    all_hands: Annotated[
+        bool, Query(description="Compter aussi cette main et les suivantes")
+    ] = False,
+) -> list[TablePlayer]:
+    """Profils et mains précédentes de chaque joueur, tels qu'ils étaient avant cette main."""
+    players = table_players(db, hand_id, all_hands)
+    if players is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
+    return players
 
 
 @router.get("/players/{player_id}/profile", tags=["joueurs"], responses=NOT_FOUND)
