@@ -2,7 +2,7 @@
 
 Assistant de révision poker : il analysera les historiques de mains Winamax (cash game), profilera les adversaires et expliquera les erreurs. Il s'utilise **uniquement après la session**, jamais en temps réel.
 
-État actuel : base technique et import des historiques Winamax en ligne de commande. Pas encore de stats ni d'interface.
+État actuel : import des historiques Winamax, stats et profils des joueurs, en ligne de commande. Pas encore d'interface.
 
 ## Installer
 
@@ -45,6 +45,33 @@ Les fichiers sont seulement lus, jamais modifiés. Un bilan s'affiche : mains lu
 - Une main incohérente (par exemple des mises différentes du pot) n'est pas importée : elle va dans la table `import_errors`.
 - Après 30 minutes sans main à une table, une nouvelle session commence. Ce délai se règle avec `SESSION_GAP_MINUTES` dans `.env`.
 
+## Voir les stats et les profils
+
+```sh
+cd backend
+uv run python -m app.stats                          # tous les joueurs
+uv run python -m app.stats --joueur "PSEUDO"        # le détail d'un joueur
+uv run python -m app.stats --du 2026-12-01 --au 2026-12-31
+uv run python -m app.stats --session 12
+```
+
+| Stat | Réussites / occasions |
+| --- | --- |
+| VPIP | met volontairement de l'argent préflop / mains où il a eu une décision à prendre |
+| PFR | relance préflop / mêmes mains |
+| 3-bet | surrelance / doit parler après une seule relance adverse, avec assez de jetons pour surrelancer |
+| Fold to 3-bet | se couche / a fait la première relance et subit une surrelance |
+| C-bet | mise au flop / dernier relanceur préflop, et personne n'a misé avant lui |
+| Fold to c-bet | se couche / doit parler face à une c-bet que personne n'a relancée |
+| AF | mises et relances / suivis, après le flop seulement |
+| WTSD | va à l'abattage / a vu le flop, tapis préflop compris |
+
+Payer une blinde ou checker en grosse blinde ne compte pas dans le VPIP. Si tout le monde se couche avant la grosse blinde, celle-ci n'a rien décidé : la main n'entre ni dans son VPIP ni dans son PFR.
+
+Avec peu de mains, chaque stat est rapprochée de la moyenne des adversaires (« lissé »). Les profils, les seuils, la force du lissage et les niveaux de confiance se règlent dans `backend/app/stats/profiles.toml`. Sous 30 mains, un joueur reste « Indéterminé ».
+
+Les stats sont enregistrées à l'import. `--recalculer` les refait toutes, utile si leur définition change.
+
 ## Tester
 
 La base doit tourner (`docker compose up --detach db` suffit). Les tests utilisent une base séparée, `pokeria_test`, et ne touchent pas aux données.
@@ -55,6 +82,8 @@ uv run pytest
 ```
 
 GitHub lance les mêmes tests à chaque pull request.
+
+Pour vérifier aussi la lecture de vraies mains, les déposer dans `historiques/`, à la racine du projet. Ce dossier n'est jamais envoyé sur GitHub ; sans lui, ce contrôle est ignoré.
 
 ## Développer
 
@@ -88,5 +117,6 @@ backend/app/
 backend/migrations/   évolutions de la base
 backend/tests/        tests automatiques
 frontend/             interface web (phase 2)
-data/                 historiques et PDF, jamais envoyés sur GitHub
+data/                 PDF et autres données, jamais envoyés sur GitHub
+historiques/          vraies mains pour les tests, jamais envoyées sur GitHub
 ```

@@ -4,6 +4,7 @@
 !.env.example
 
 # Données personnelles : historiques de mains, PDF de formation
+historiques/
 data/*
 !data/.gitkeep
 

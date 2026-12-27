@@ -16,6 +16,7 @@ from app.imports.sessions import regroup_sessions
 from app.parsers import find_parser
 from app.parsers.base import Failed, Skipped
 from app.parsers.model import ParsedHand
+from app.stats.counts import store_stats
 
 
 @dataclass
@@ -117,6 +118,7 @@ def _import_text(
     save_hands(db, new)
     for table_name in sorted({hand.table_name for hand in new}):
         regroup_sessions(db, parser.site, table_name, session_gap)
+    store_stats(db)
 
     report.read += len(hands)
     report.added += len(new)

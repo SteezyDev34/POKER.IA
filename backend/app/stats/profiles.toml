@@ -1,0 +1,52 @@
+# Réglages des profils de joueurs. Modifiables sans toucher au code.
+#
+# Lissage : stat = (réussites + prior × moyenne de la population) / (occasions + prior)
+#   prior  : poids de la moyenne, en nombre d'occasions. Plus il est grand, plus il faut
+#            d'occasions pour s'éloigner de la moyenne.
+#   medium : occasions à partir desquelles la confiance passe de faible à moyenne.
+#   high   : occasions à partir desquelles la confiance est élevée.
+# Ce sont des valeurs de départ, à ajuster quand la base contiendra plus de mains.
+
+# En dessous de ce nombre de mains, le profil reste « Indéterminé ».
+min_hands = 30
+
+# En dessous de ce nombre d'occasions, tous adversaires confondus, la moyenne de la population
+# n'est pas fiable : la stat n'est pas lissée et ne sert pas au classement.
+min_population = 50
+
+[stats]
+vpip = { prior = 20, medium = 100, high = 200 }
+pfr = { prior = 30, medium = 100, high = 200 }
+three_bet = { prior = 50, medium = 100, high = 300 }
+fold_to_three_bet = { prior = 20, medium = 100, high = 300 }
+c_bet = { prior = 20, medium = 100, high = 300 }
+fold_to_c_bet = { prior = 20, medium = 100, high = 300 }
+aggression = { prior = 20, medium = 100, high = 300 }
+wtsd = { prior = 50, medium = 100, high = 300 }
+
+# Règles, essayées dans l'ordre : la première qui convient donne le profil.
+# Limites en % (sauf aggression, qui est un rapport) :
+#   min et max sont compris, above et below sont exclus.
+
+[[profiles]]
+name = "Nit"
+advice = "Voler ses blindes, respecter ses relances."
+rules.vpip = { below = 15 }
+
+[[profiles]]
+name = "TAG (serré-agressif)"
+advice = "Jeu proche de la GTO."
+rules.vpip = { min = 18, max = 25 }
+rules.pfr = { min = 15, max = 22 }
+
+[[profiles]]
+name = "Calling station"
+advice = "Miser plus large pour la valeur, moins bluffer."
+rules.vpip = { above = 35 }
+rules.pfr = { below = 12 }
+
+[[profiles]]
+name = "Maniaque"
+advice = "Le laisser bluffer, suivre plus large."
+rules.vpip = { above = 40 }
+rules.pfr = { above = 30 }
