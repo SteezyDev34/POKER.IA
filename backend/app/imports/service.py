@@ -48,7 +48,9 @@ def find_files(paths: Iterable[Path]) -> list[Path]:
     for path in paths:
         path = path.expanduser()
         if path.is_dir():
-            files.extend(sorted(path.rglob("*.txt")))
+            # « ._* » : attributs que macOS range à côté des fichiers sur un disque exFAT.
+            found = (file for file in path.rglob("*.txt") if not file.name.startswith("._"))
+            files.extend(sorted(found))
         elif path.exists():
             files.append(path)
         else:
