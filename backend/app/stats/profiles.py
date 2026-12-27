@@ -67,9 +67,19 @@ class StatSettings(_Config):
     high: PositiveInt
 
 
+class SessionSettings(_Config):
+    min_hands: PositiveInt
+    min_chances: PositiveInt
+    min_usual_hands: PositiveInt
+    min_usual_chances: PositiveInt
+    max_luck: float = Field(gt=0, lt=100)
+    min_gap: PositiveFloat
+
+
 class ProfileConfig(_Config):
     min_hands: PositiveInt
     min_population: PositiveInt
+    session: SessionSettings
     stats: dict[Stat, StatSettings]
     profiles: list[ProfileRule]
 
@@ -115,23 +125,34 @@ def smooth(count: Count, mean: float, prior: float) -> float:
     return (count.made + prior * mean) / (count.chances + prior)
 
 
+def population_mean(
+    stat: Stat, population: dict[Stat, Count], config: ProfileConfig
+) -> float | None:
+    """Moyenne des adversaires, ou None si elle repose sur trop peu d'occasions."""
+    count = population[stat]
+    return count.value if count.chances >= config.min_population else None
+
+
+def build_stat(stat: Stat, count: Count, mean: float | None, config: ProfileConfig) -> ProfileStat:
+    """Stat lissée vers `mean`, qui est une proportion (ou un rapport pour l'agressivité)."""
+    settings = config.stats[stat]
+    scale = 1 if stat is Stat.AGGRESSION else 100
+    return ProfileStat(
+        made=count.made,
+        chances=count.chances,
+        raw=None if count.value is None else count.value * scale,
+        smoothed=None if mean is None else smooth(count, mean, settings.prior) * scale,
+        confidence=confidence_level(count.chances, settings),
+    )
+
+
 def build_profile(
     player: PlayerCounts, population: dict[Stat, Count], config: ProfileConfig
 ) -> PlayerProfile:
-    stats = {}
-    for stat, count in player.stats.items():
-        settings = config.stats[stat]
-        scale = 1 if stat is Stat.AGGRESSION else 100
-        mean = population[stat].value
-        known = mean is not None and population[stat].chances >= config.min_population
-        smoothed = smooth(count, mean, settings.prior) if known else None
-        stats[stat] = ProfileStat(
-            made=count.made,
-            chances=count.chances,
-            raw=None if count.value is None else count.value * scale,
-            smoothed=None if smoothed is None else smoothed * scale,
-            confidence=_confidence(count.chances, settings),
-        )
+    stats = {
+        stat: build_stat(stat, count, population_mean(stat, population, config), config)
+        for stat, count in player.stats.items()
+    }
 
     # Avec trop peu de mains, les stats lissées décrivent la population et non le joueur.
     rule = _find_rule(stats, config) if player.hands >= config.min_hands else None
@@ -152,7 +173,7 @@ def build_profile(
     )
 
 
-def _confidence(chances: int, settings: StatSettings) -> Confidence:
+def confidence_level(chances: int, settings: StatSettings) -> Confidence:
     if chances >= settings.high:
         return Confidence.HIGH
     return Confidence.MEDIUM if chances >= settings.medium else Confidence.LOW

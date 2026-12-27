@@ -98,6 +98,8 @@ def test_complete_hand(imported: TestClient) -> None:
         "amount_bb": 3,
         "street_total_bb": 3,
         "all_in": False,
+        "pot_before_bb": 1.5,
+        "to_call_bb": 1,
     }
 
 

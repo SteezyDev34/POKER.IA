@@ -24,6 +24,20 @@ fold_to_c_bet = { prior = 20, medium = 100, high = 300 }
 aggression = { prior = 20, medium = 100, high = 300 }
 wtsd = { prior = 50, medium = 100, high = 300 }
 
+# Comparaison d'une session avec les habitudes du joueur (toutes ses autres sessions).
+#   min_hands, min_chances : mains dans la session, et occasions pour la stat comparée.
+#   min_usual_hands, min_usual_chances : la même chose dans les autres sessions.
+#   max_luck : un écart n'est signalé que si le hasard seul le produirait dans moins de ce % des
+#              sessions. Plus il est petit, moins il y a de fausses alertes.
+#   min_gap  : écart minimal, en points, après lissage.
+[session]
+min_hands = 30
+min_chances = 10
+min_usual_hands = 100
+min_usual_chances = 50
+max_luck = 0.5
+min_gap = 5
+
 # Règles, essayées dans l'ordre : la première qui convient donne le profil.
 # Limites en % (sauf aggression, qui est un rapport) :
 #   min et max sont compris, above et below sont exclus.
