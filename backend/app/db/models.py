@@ -7,6 +7,7 @@ Les cartes sont séparées par des espaces : « Td 9c Jh ». Les dates sont en U
 import enum
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -24,6 +25,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -219,3 +221,72 @@ class AppSettings(Base):
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
     # Dossier des historiques. Il peut changer à tout moment : ne jamais l'écrire dans le code.
     history_folder: Mapped[str | None] = mapped_column(Text)
+
+
+class RunKind(enum.StrEnum):
+    HAND = "hand"
+    QUESTION = "question"
+
+
+class RunStatus(enum.StrEnum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class StepKind(enum.StrEnum):
+    MODEL = "model"
+    TOOL = "tool"
+
+
+class CoachRun(Base):
+    """Une demande faite au coach : l'analyse d'une main ou une question."""
+
+    __tablename__ = "coach_runs"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    kind: Mapped[RunKind] = mapped_column(fixed_values(RunKind, "kind"))
+    hand_id: Mapped[int | None] = mapped_column(
+        ForeignKey("hands.id", ondelete="CASCADE"), index=True
+    )
+    question: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(64))
+    # Change avec les consignes, les outils ou le format de réponse.
+    prompt_version: Mapped[str] = mapped_column(String(32))
+    status: Mapped[RunStatus] = mapped_column(fixed_values(RunStatus, "status"))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int | None]
+    # Réponse finale, ou raison de l'échec.
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+
+    steps: Mapped[list["CoachStep"]] = relationship(
+        cascade="all, delete-orphan", order_by="CoachStep.ordre"
+    )
+
+
+class CoachStep(Base):
+    """Journal d'une demande : chaque appel au modèle et à un outil, dans l'ordre."""
+
+    __tablename__ = "coach_steps"
+
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("coach_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    ordre: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    kind: Mapped[StepKind] = mapped_column(fixed_values(StepKind, "kind"))
+    # Nom du modèle ou de l'outil.
+    name: Mapped[str] = mapped_column(Text)
+    # Paramètres de l'outil.
+    arguments: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Résultat de l'outil, texte du modèle ou message d'erreur.
+    result: Mapped[str] = mapped_column(Text)
+    is_error: Mapped[bool]
+    duration_ms: Mapped[int]
+    # Pour un appel au modèle. `input_tokens` ne compte pas ce qui est passé par le cache.
+    input_tokens: Mapped[int | None]
+    cache_write_tokens: Mapped[int | None]
+    cache_read_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    # Vide si le prix du modèle n'est pas connu.
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))

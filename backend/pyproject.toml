@@ -6,8 +6,10 @@ description = "API de POKER.IA, assistant de révision poker après session"
 requires-python = "==3.12.*"
 dependencies = [
     "alembic>=1.20.1",
+    "anthropic>=2.25.0",
     "eval7>=0.1.11",
     "fastapi>=0.168.5",
+    "httpx2>=2.18.2",
     "psycopg[binary]>=3.3.11",
     "pydantic-settings>=2.16.4",
     "python-multipart>=0.0.37",
@@ -32,7 +34,6 @@ select = ["E", "F", "I", "UP", "B"]
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.18.2",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
