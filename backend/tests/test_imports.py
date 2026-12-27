@@ -131,6 +131,7 @@ def test_find_files(tmp_path: Path) -> None:
     folder.mkdir()
     (folder / "b.txt").touch()
     (folder / "image.png").touch()
+    (folder / "._b.txt").touch()
 
     assert find_files([tmp_path, folder / "b.txt"]) == [folder / "b.txt"]
     with pytest.raises(FileNotFoundError):

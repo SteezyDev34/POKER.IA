@@ -8,6 +8,18 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+# Sur un disque exFAT, macOS range les attributs des fichiers dans des fichiers « ._* ».
+# uv n'arrive pas à y installer Python, et Alembic prend ces fichiers pour des migrations.
+if [ "$(uname)" = Darwin ]; then
+  essai=$(mktemp ./essai.XXXXXX)
+  xattr -w pokeria.essai 1 "$essai" 2>/dev/null || true
+  if [ -e "./._${essai#./}" ]; then
+    export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$HOME/Library/Caches/pokeria/venv}"
+    rm -f backend/migrations/versions/._*.py
+  fi
+  rm -f "$essai" "./._${essai#./}"
+fi
+
 docker compose up --detach --wait db
 (cd backend && uv run alembic upgrade head)
 

@@ -24,5 +24,6 @@ dist/
 
 # Système et éditeurs
 .DS_Store
+._*
 .idea/
 .vscode/

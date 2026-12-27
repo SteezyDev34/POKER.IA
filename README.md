@@ -28,6 +28,8 @@ Ouvrir `.env` et remplacer le mot de passe avant le premier lancement : PostgreS
 
 Puis ouvrir http://localhost:3000. Le premier lancement est plus long : il installe ce qui manque. `Ctrl+C` arrête l'API et l'interface, `docker compose stop` la base. Les données sont conservées. `docker compose down --volumes` les **efface définitivement**.
 
+**Sur un disque externe exFAT (Mac)**, `./lancer.sh` installe les paquets Python dans `~/Library/Caches/pokeria/venv`, car `uv` échoue sur ce type de disque. Pour les autres commandes de ce README, taper d'abord `export UV_PROJECT_ENVIRONMENT="$HOME/Library/Caches/pokeria/venv"`.
+
 Pour lancer seulement l'API :
 
 ```sh

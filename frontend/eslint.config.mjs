@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Attributs que macOS range à côté des fichiers sur un disque exFAT.
+    "**/._*",
   ]),
 ]);
 
