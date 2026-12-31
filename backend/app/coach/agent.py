@@ -63,6 +63,7 @@ def recorded_run(
     hand_id: int | None = None,
     question: str | None = None,
     simulation_id: int | None = None,
+    result: dict[str, Any] | None = None,
 ) -> Iterator[CoachRun]:
     """Enregistre la demande, puis sa réussite ou son échec."""
     run = CoachRun(
@@ -70,6 +71,7 @@ def recorded_run(
         hand_id=hand_id,
         question=question,
         simulation_id=simulation_id,
+        result=result,
         model=get_settings().coach_model,
         prompt_version=version,
         status=RunStatus.RUNNING,
@@ -108,7 +110,7 @@ class Conversation:
         self.run = run
         self.schema = schema
         self.listener = listener
-        self.context = ToolContext(db, run.hand_id, simulated=run.kind is RunKind.SIMULATION)
+        self.context = ToolContext(db, run.hand_id, simulated=run.simulation_id is not None)
         self.started = monotonic()
         # Appels d'outils réussis : nom, paramètres, résultat.
         self.results: list[tuple[str, dict[str, Any], Any]] = []

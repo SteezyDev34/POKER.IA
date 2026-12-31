@@ -5,10 +5,12 @@ from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.api.coach import FAILURES, STREAMED, ClientDep, failure_code, follow_work
+from app.api.coach import FAILURES, STREAMED, ClientDep, QuestionText, failure_code, follow_work
 from app.api.hands import NOT_FOUND, Id
 from app.coach.advice import Advice, SimulationCoach, advise, simulation_coach
+from app.coach.discussion import discuss
 from app.coach.errors import CoachError
+from app.coach.question import Answer
 from app.db.models import Simulation, SimulationMode
 from app.db.session import SessionDep, SessionFactoryDep
 from app.parsers.model import ActionType
@@ -62,6 +64,10 @@ class RewindRequest(BaseModel):
 
 class AdviceRequest(BaseModel):
     """Vide, mais obligatoire : un autre site ne peut pas consommer l'abonnement."""
+
+
+class DiscussionRequest(BaseModel):
+    question: QuestionText
 
 
 def _find(db: SessionDep, simulation_id: int, lock: bool = False) -> Simulation:
@@ -164,4 +170,30 @@ def follow_advice(
     """Même demande, avec l'avancement au fur et à mesure."""
     return follow_work(
         sessions, lambda db, listener: advise(client(db), db, simulation_id, listener), MISSING
+    )
+
+
+@router.post("/simulations/{simulation_id}/coach/questions", responses=NOT_FOUND | FAILURES)
+def ask_about_advice(
+    db: SessionDep, client: ClientDep, simulation_id: Id, request: DiscussionRequest
+) -> Answer:
+    """Pose une question sur le conseil affiché. Consomme l'abonnement ou la clé API."""
+    try:
+        answer = discuss(client(db), db, simulation_id, request.question)
+    except CoachError as error:
+        raise HTTPException(failure_code(error), str(error)) from error
+    if answer is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, MISSING)
+    return answer
+
+
+@router.post("/simulations/{simulation_id}/coach/questions/stream", responses=STREAMED)
+def follow_discussion(
+    sessions: SessionFactoryDep, client: ClientDep, simulation_id: Id, request: DiscussionRequest
+) -> StreamingResponse:
+    """Même question, avec la réponse au fur et à mesure."""
+    return follow_work(
+        sessions,
+        lambda db, listener: discuss(client(db), db, simulation_id, request.question, listener),
+        MISSING,
     )

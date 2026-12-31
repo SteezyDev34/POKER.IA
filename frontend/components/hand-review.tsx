@@ -143,8 +143,12 @@ function Review({ hand }: { hand: Hand }) {
                 onChanged={reload}
               />
               <Chat
-                handId={hand.id}
-                state={coach.data}
+                path="/coach/questions/stream"
+                body={{ hand_id: hand.id }}
+                exchanges={coach.data.exchanges}
+                pendingQuestion={coach.data.pending_question}
+                label="Ta question sur cette main"
+                placeholder="Et s'il bluffe plus souvent que prévu ?"
                 ready={settings.data?.coach_ready}
                 onChanged={reload}
               />

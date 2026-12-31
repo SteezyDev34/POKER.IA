@@ -1,6 +1,7 @@
 """Question posée au coach, libre ou à propos d'une main."""
 
 import json
+from collections.abc import Callable, Iterable
 
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -32,19 +33,21 @@ class Exchange(Answer):
 
 def hand_exchanges(db: Session, hand_id: int) -> list[Exchange]:
     """Questions déjà posées sur la main et leurs réponses, dans l'ordre."""
-    return [_exchange(run) for run in _answered(db, hand_id)]
+    return [exchange_of(run) for run in _answered(db, hand_id)]
 
 
 def _answered(db: Session, hand_id: int) -> list[CoachRun]:
     query = select(CoachRun).where(
         CoachRun.kind == RunKind.QUESTION,
         CoachRun.hand_id == hand_id,
+        # Les questions du simulateur portent sur un autre déroulement.
+        CoachRun.simulation_id.is_(None),
         CoachRun.status == RunStatus.DONE,
     )
     return list(db.scalars(query.order_by(CoachRun.id)))
 
 
-def _exchange(run: CoachRun) -> Exchange:
+def exchange_of(run: CoachRun) -> Exchange:
     return Exchange.model_validate({"question": run.question, **(run.result or {})})
 
 
@@ -61,7 +64,7 @@ def answer_question(
         hand = get_hand(db, hand_id)
         if hand is None:
             return None
-    earlier = _answered(db, hand_id)[-MAX_REMEMBERED:] if hand_id is not None else []
+    earlier = _answered(db, hand_id) if hand_id is not None else []
 
     with (
         recorded_run(
@@ -69,31 +72,49 @@ def answer_question(
         ) as run,
         Conversation(client, db, run, listener=listener) as conversation,
     ):
-        known = [float(number.replace(",", ".")) for number in quantities(question)]
-        parts = []
+        context, known = [], []
         if hand is not None:
-            opening, numbers = _hand_context(conversation, db, hand)
-            parts.append(opening)
-            known += numbers
-        if earlier:
-            past = [_exchange(run).model_dump(include={"question", "answer"}) for run in earlier]
-            parts.append(
-                "Questions déjà posées sur cette main, avec tes réponses :\n\n"
-                f"{json.dumps(past, ensure_ascii=False)}"
-            )
-            known += [number for run in earlier for number in _journal_numbers(run)]
-
-        text = conversation.ask("\n\n".join([*parts, f"Question : {question}"]))
-        answer = Answer(
-            run_id=run.id,
-            answer=text,
-            unverified_numbers=unverified_numbers([text], [*conversation.known_numbers(), *known]),
-        )
+            opening, known = _hand_context(conversation, db, hand)
+            context.append(opening)
+        answer = reply(conversation, question, context, known, earlier)
         run.result = answer.model_dump(mode="json")
     return answer
 
 
-def _journal_numbers(run: CoachRun) -> list[float]:
+def reply(
+    conversation: Conversation,
+    question: str,
+    context: list[str],
+    known: Iterable[float],
+    earlier: list[CoachRun],
+    rewrite: Callable[[str], str] = str,
+) -> Answer:
+    """Pose la question avec son contexte et les derniers échanges, et vérifie les chiffres.
+
+    `rewrite` : appliqué aux questions avant de les envoyer au modèle.
+    """
+    earlier, question = earlier[-MAX_REMEMBERED:], rewrite(question)
+    known = [*known, *(float(number.replace(",", ".")) for number in quantities(question))]
+    parts = [*context]
+    if earlier:
+        past = [
+            {"question": rewrite(exchange.question), "answer": exchange.answer}
+            for exchange in map(exchange_of, earlier)
+        ]
+        parts.append(
+            "Questions déjà posées sur cette main, avec tes réponses :\n\n"
+            f"{json.dumps(past, ensure_ascii=False)}"
+        )
+        known += [number for run in earlier for number in journal_numbers(run)]
+    text = conversation.ask("\n\n".join([*parts, f"Question : {question}"]))
+    return Answer(
+        run_id=conversation.run.id,
+        answer=text,
+        unverified_numbers=unverified_numbers([text], [*conversation.known_numbers(), *known]),
+    )
+
+
+def journal_numbers(run: CoachRun) -> list[float]:
     """Chiffres donnés par les outils lors d'un échange précédent."""
     return [
         number

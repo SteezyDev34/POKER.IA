@@ -576,6 +576,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/simulations/{simulation_id}/coach/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask About Advice
+         * @description Pose une question sur le conseil affiché. Consomme l'abonnement ou la clé API.
+         */
+        post: operations["ask_about_advice_simulations__simulation_id__coach_questions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/simulations/{simulation_id}/coach/questions/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Follow Discussion
+         * @description Même question, avec la réponse au fur et à mesure.
+         */
+        post: operations["follow_discussion_simulations__simulation_id__coach_questions_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -756,6 +796,11 @@ export interface components {
              * @description Source citée, ou ce que la déduction suppose
              */
             reference: string;
+        };
+        /** DiscussionRequest */
+        DiscussionRequest: {
+            /** Question */
+            question: string;
         };
         /**
          * DoneEvent
@@ -1540,13 +1585,17 @@ export interface components {
         };
         /**
          * SimulationCoach
-         * @description Conseils valables pour le déroulement actuel, dans l'ordre. Les lire n'appelle pas l'IA.
+         * @description Ce qui vaut pour le déroulement actuel, dans l'ordre. Le lire n'appelle pas l'IA.
          */
         SimulationCoach: {
             /** Advices */
             advices: components["schemas"]["Advice"][];
             /** Running */
             running: boolean;
+            /** Exchanges */
+            exchanges: components["schemas"]["SimulationExchange"][];
+            /** Pending Question */
+            pending_question: string | null;
         };
         /**
          * SimulationDetail
@@ -1595,6 +1644,19 @@ export interface components {
             finished: boolean;
             /** Showdown */
             showdown: boolean;
+        };
+        /** SimulationExchange */
+        SimulationExchange: {
+            /** Run Id */
+            run_id: number;
+            /** Answer */
+            answer: string;
+            /** Unverified Numbers */
+            unverified_numbers: string[];
+            /** Question */
+            question: string;
+            /** Step */
+            step: number;
         };
         /**
          * SimulationMode
@@ -2986,6 +3048,104 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AdviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Un événement JSON par ligne ; le dernier est `done` ou `error` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachEvent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_about_advice_simulations__simulation_id__coach_questions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscussionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Answer"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Demande refusée, sans appeler l'IA */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description L'analyse n'a pas abouti */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description IA indisponible ou compte non connecté */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    follow_discussion_simulations__simulation_id__coach_questions_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscussionRequest"];
             };
         };
         responses: {

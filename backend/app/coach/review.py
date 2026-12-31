@@ -201,6 +201,7 @@ def running_request(db: Session, kind: RunKind, hand_id: int) -> CoachRun | None
     running = select(CoachRun).where(
         CoachRun.kind == kind,
         CoachRun.hand_id == hand_id,
+        CoachRun.simulation_id.is_(None),
         CoachRun.status == RunStatus.RUNNING,
         CoachRun.started_at > recent,
     )

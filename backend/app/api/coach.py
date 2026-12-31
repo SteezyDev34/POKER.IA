@@ -50,10 +50,13 @@ class AnalysisRequest(BaseModel):
     refresh: bool = False
 
 
+QuestionText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4_000)
+]
+
+
 class QuestionRequest(BaseModel):
-    question: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4_000)
-    ]
+    question: QuestionText
     # Main ouverte dans l'interface. Le coach la connaît, ainsi que les questions déjà posées.
     hand_id: int | None = Field(None, ge=1, lt=2**63)
 
