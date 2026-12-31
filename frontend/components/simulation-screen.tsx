@@ -146,7 +146,7 @@ function Play({ initial }: { initial: Simulation }) {
                 aria-expanded={picking}
                 disabled={busy}
               >
-                Choisir ma main
+                Choisir les cartes
               </button>
               <button
                 type="button"

@@ -724,6 +724,8 @@ export interface components {
             cards?: string | null;
             /** Button Seat */
             button_seat?: number | null;
+            /** Board */
+            board?: (string | null)[] | null;
         };
         /**
          * Decision
@@ -1675,6 +1677,8 @@ export interface components {
             cards?: string | null;
             /** Button Seat */
             button_seat?: number | null;
+            /** Board */
+            board?: (string | null)[] | null;
         };
         /** SimulationSummary */
         SimulationSummary: {

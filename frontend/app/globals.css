@@ -818,6 +818,37 @@ th {
   background: var(--raised);
 }
 
+.card-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
+  justify-content: center;
+}
+
+.card-slots > div {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: center;
+}
+
+.card-slots > div > span {
+  display: flex;
+  gap: 3px;
+}
+
+.card-slots button {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+}
+
+.playing-card.no-card {
+  border-style: dashed;
+  background: none;
+  color: var(--muted);
+}
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(13, minmax(0, 2.6rem));
@@ -840,6 +871,7 @@ th {
 }
 
 .button-choice [aria-pressed="true"],
+.card-slots [aria-pressed="true"],
 .card-grid [aria-pressed="true"] {
   border-color: #f0b429;
   box-shadow: 0 0 0 2px #f0b429;
