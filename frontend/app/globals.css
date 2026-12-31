@@ -670,6 +670,69 @@ th {
   flex: 1 1 14rem;
 }
 
+/* Ranges */
+
+.range-grid {
+  table-layout: fixed;
+  border-spacing: 2px;
+  border-collapse: separate;
+}
+
+.range-grid td {
+  height: 2.6rem;
+  padding: 0;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.range-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.9rem;
+  list-style: none;
+}
+
+.range-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.swatch {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raised);
+}
+
+.swatch.raise,
+.range-grid .raise {
+  background: light-dark(#13713f, #3fae78);
+}
+
+.swatch.reraise,
+.range-grid .reraise {
+  background: light-dark(#a84b08, #f0b657);
+}
+
+.swatch.call,
+.range-grid .call {
+  background: light-dark(#1d57b8, #7fb0ff);
+}
+
+.range-grid :is(.raise, .reraise, .call) {
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
 /* Coach */
 
 .summary {
@@ -873,6 +936,15 @@ th {
 @media (max-width: 640px) {
   main {
     padding: 0.75rem;
+  }
+
+  .range-grid {
+    border-spacing: 1px;
+  }
+
+  .range-grid td {
+    height: 1.7rem;
+    font-size: 0.62rem;
   }
 
   .poker-table {

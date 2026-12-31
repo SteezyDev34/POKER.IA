@@ -56,6 +56,9 @@ L'API et l'interface n'ont pas de mot de passe : ne pas les rendre accessibles d
 4. **Revoir ses décisions.** Cliquer sur une décision place la table à ce moment-là. Le pot et l'equity nécessaire s'affichent sans IA ; le verdict et les conseils demandent une analyse du coach.
 5. **Regarder un joueur.** Cliquer sur son siège : profil général, session en cours, écarts notables et mains précédentes. Par défaut, seules les mains jouées avant celle-ci comptent, comme pour le coach.
 6. **Poser une question au coach.** Il connaît la main ouverte, son analyse et les dix derniers échanges à son sujet.
+7. **Voir les mains à jouer.** « Ranges » affiche la grille des 169 mains de départ pour chaque position, en cash game à 6 joueurs avec 100 bb.
+
+Ces ranges sont provisoires et viennent de [PokerSkill](https://www.pokerskill.com/charts/opening-ranges/). Pour les remplacer, modifier `backend/app/ranges/ranges.json` : l'API refuse une range dont le pourcentage de mains ne correspond pas à `percent`. Le coach ne s'en sert pas encore.
 
 Fermer la page pendant une analyse ne l'annule pas : elle se termine et s'affichera au retour.
 
@@ -268,6 +271,7 @@ backend/app/
   stats/     statistiques et profils
   hands/     liste et détail des mains
   equity/    calculs d'equity et de cote
+  ranges/    ranges préflop de référence
   coach/     coach LLM et ses outils
   evaluation/  mains de test et note du coach
 backend/migrations/   évolutions de la base

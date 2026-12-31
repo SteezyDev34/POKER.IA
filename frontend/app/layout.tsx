@@ -17,6 +17,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Link>
           <nav>
             <Link href="/">Mes mains</Link>
+            <Link href="/ranges">Ranges</Link>
             <Link href="/reglages">Réglages</Link>
           </nav>
         </header>
