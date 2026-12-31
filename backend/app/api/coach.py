@@ -7,14 +7,13 @@ from queue import Empty, SimpleQueue
 from threading import Thread
 from typing import Annotated, Any, Literal
 
-import anthropic
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints
 from sqlalchemy.orm import Session
 
 from app.api.hands import NOT_FOUND, Id
-from app.coach.agent import get_client
+from app.coach.claude_code import ClaudeCode, get_client
 from app.coach.decisions import Decision, key_decisions, required_equity
 from app.coach.errors import CoachConflict, CoachError, CoachUnavailable
 from app.coach.events import Listener, StepEvent, TextEvent, ignore_events
@@ -29,24 +28,24 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["coach"])
 
 FAILURES = {
-    status.HTTP_409_CONFLICT: {"description": "Demande refusée, sans appel payant"},
+    status.HTTP_409_CONFLICT: {"description": "Demande refusée, sans appeler l'IA"},
     status.HTTP_502_BAD_GATEWAY: {"description": "L'analyse n'a pas abouti"},
-    status.HTTP_503_SERVICE_UNAVAILABLE: {"description": "IA indisponible ou clé absente"},
+    status.HTTP_503_SERVICE_UNAVAILABLE: {"description": "IA indisponible ou compte non connecté"},
 }
 
 
-def client_factory() -> Callable[[], anthropic.Anthropic]:
-    # Une fonction : une analyse déjà enregistrée se relit sans clé.
+def client_factory() -> Callable[[Session], ClaudeCode]:
+    # Une fonction : une analyse déjà enregistrée se relit sans connexion.
     return get_client
 
 
-ClientDep = Annotated[Callable[[], anthropic.Anthropic], Depends(client_factory)]
+ClientDep = Annotated[Callable[[Session], ClaudeCode], Depends(client_factory)]
 
 
-# Ces routes coûtent de l'argent. Leur corps JSON est obligatoire : un site web ouvert dans le
-# navigateur ne peut pas les appeler à l'insu de l'utilisateur.
+# Ces routes consomment l'abonnement ou la clé API. Leur corps JSON est obligatoire : un site web
+# ouvert dans le navigateur ne peut pas les appeler à l'insu de l'utilisateur.
 class AnalysisRequest(BaseModel):
-    # Refaire, et payer, une analyse déjà enregistrée.
+    # Refaire une analyse déjà enregistrée.
     refresh: bool = False
 
 
@@ -65,7 +64,7 @@ class DecisionOdds(BaseModel):
 
 
 class CoachState(BaseModel):
-    """Tout ce qui est enregistré sur une main. Le lire ne coûte rien."""
+    """Tout ce qui est enregistré sur une main. Le lire n'appelle pas l'IA."""
 
     decisions: list[DecisionOdds]
     analysis: HandAnalysis | None
@@ -155,14 +154,14 @@ def _failure_code(error: CoachError) -> int:
 
 
 def _analyse(
-    client: Callable[[], anthropic.Anthropic],
+    client: Callable[[Session], ClaudeCode],
     db: Session,
     hand_id: int,
     refresh: bool,
     listener: Listener = ignore_events,
 ) -> HandAnalysis | None:
     analysis = None if refresh else saved_analysis(db, hand_id, current_only=True)
-    return analysis or analyse_hand(client(), db, hand_id, listener)
+    return analysis or analyse_hand(client(db), db, hand_id, listener)
 
 
 def _follow(
@@ -171,7 +170,7 @@ def _follow(
 ) -> StreamingResponse:
     """Lance le travail et envoie ce qui se passe, une ligne JSON par événement.
 
-    Le travail a son propre fil : si la page est fermée, une demande déjà payée se termine et
+    Le travail a son propre fil : si la page est fermée, une demande déjà lancée se termine et
     s'enregistre quand même.
     """
     events: SimpleQueue[BaseModel | None] = SimpleQueue()
@@ -210,7 +209,7 @@ def _follow(
 def create_analysis(
     db: SessionDep, client: ClientDep, hand_id: Id, request: AnalysisRequest
 ) -> HandAnalysis:
-    """Analyse une main terminée. Payant, sauf si la même analyse est déjà enregistrée."""
+    """Analyse une main terminée, ou relit la même analyse si elle est déjà enregistrée."""
     try:
         analysis = _analyse(client, db, hand_id, request.refresh)
     except CoachError as error:
@@ -224,7 +223,7 @@ def create_analysis(
 def follow_analysis(
     sessions: SessionFactoryDep, client: ClientDep, hand_id: Id, request: AnalysisRequest
 ) -> StreamingResponse:
-    """Même analyse, avec l'avancement au fur et à mesure. Payant dans les mêmes conditions."""
+    """Même analyse, avec l'avancement au fur et à mesure."""
     return _follow(
         sessions,
         lambda db, listener: _analyse(client, db, hand_id, request.refresh, listener),
@@ -233,7 +232,7 @@ def follow_analysis(
 
 @router.get("/hands/{hand_id}/coach", responses=NOT_FOUND)
 def read_coach_state(db: SessionDep, hand_id: Id) -> CoachState:
-    """Décisions du héros, dernière analyse et questions déjà posées sur la main. Gratuit."""
+    """Décisions du héros, dernière analyse et questions déjà posées, sans appeler l'IA."""
     hand = get_hand(db, hand_id)
     if hand is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
@@ -252,7 +251,7 @@ def read_coach_state(db: SessionDep, hand_id: Id) -> CoachState:
 
 @router.get("/hands/{hand_id}/analysis", responses=NOT_FOUND)
 def read_analysis(db: SessionDep, hand_id: Id) -> HandAnalysis:
-    """Dernière analyse enregistrée de la main. Gratuit."""
+    """Dernière analyse enregistrée de la main. Sans appeler l'IA."""
     analysis = saved_analysis(db, hand_id)
     if analysis is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cette main n'a pas encore d'analyse.")
@@ -261,9 +260,9 @@ def read_analysis(db: SessionDep, hand_id: Id) -> HandAnalysis:
 
 @router.post("/coach/questions", responses=NOT_FOUND | FAILURES)
 def ask_question(db: SessionDep, client: ClientDep, request: QuestionRequest) -> Answer:
-    """Pose une question au coach. Payant."""
+    """Pose une question au coach. Consomme l'abonnement ou la clé API."""
     try:
-        answer = answer_question(client(), db, request.question, request.hand_id)
+        answer = answer_question(client(db), db, request.question, request.hand_id)
     except CoachError as error:
         raise HTTPException(_failure_code(error), str(error)) from error
     if answer is None:
@@ -275,18 +274,18 @@ def ask_question(db: SessionDep, client: ClientDep, request: QuestionRequest) ->
 def follow_question(
     sessions: SessionFactoryDep, client: ClientDep, request: QuestionRequest
 ) -> StreamingResponse:
-    """Même question, avec la réponse au fur et à mesure. Payant."""
+    """Même question, avec la réponse au fur et à mesure."""
     return _follow(
         sessions,
         lambda db, listener: answer_question(
-            client(), db, request.question, request.hand_id, listener
+            client(db), db, request.question, request.hand_id, listener
         ),
     )
 
 
 @router.get("/coach/runs/{run_id}", responses=NOT_FOUND)
 def read_run(db: SessionDep, run_id: Id) -> RunDetail:
-    """Journal d'une demande : appels au modèle et aux outils, durées, tokens et coût estimé."""
+    """Journal d'une demande : appels au modèle et aux outils, durées et consommation."""
     run = db.get(CoachRun, run_id)
     if run is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Demande introuvable.")

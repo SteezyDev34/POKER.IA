@@ -44,7 +44,7 @@ La base tourne dans Docker et l'API directement sur l'ordinateur, car depuis Doc
 - http://localhost:8000/health doit répondre `{"status":"ok","database":"ok"}`
 - http://localhost:8000/docs liste les routes de l'API
 
-`docker compose up --build` lance aussi l'API dans Docker. Tout y fonctionne, sauf la lecture du dossier des historiques.
+`docker compose up --build` lance aussi l'API dans Docker. Tout y fonctionne, sauf la connexion de Claude Code et la lecture du dossier des historiques.
 
 L'API et l'interface n'ont pas de mot de passe : ne pas les rendre accessibles depuis internet.
 
@@ -53,7 +53,7 @@ L'API et l'interface n'ont pas de mot de passe : ne pas les rendre accessibles d
 1. **Indiquer le dossier des historiques.** Il est demandé au premier lancement, puis se change dans « Réglages ». « Tester » affiche le nombre de fichiers trouvés, sans rien enregistrer.
 2. **Importer.** « Importer les nouvelles mains » lit ce dossier ; « Ajouter des fichiers » prend des fichiers choisis à la main.
 3. **Ouvrir une main** dans la liste. Les flèches ← et → du clavier font avancer le coup.
-4. **Revoir ses décisions.** Cliquer sur une décision place la table à ce moment-là. Le pot et l'equity nécessaire s'affichent sans IA ; le verdict et les conseils demandent une analyse du coach, payante.
+4. **Revoir ses décisions.** Cliquer sur une décision place la table à ce moment-là. Le pot et l'equity nécessaire s'affichent sans IA ; le verdict et les conseils demandent une analyse du coach.
 5. **Regarder un joueur.** Cliquer sur son siège : profil général, session en cours, écarts notables et mains précédentes. Par défaut, seules les mains jouées avant celle-ci comptent, comme pour le coach.
 6. **Poser une question au coach.** Il connaît la main ouverte, son analyse et les dix derniers échanges à son sujet.
 
@@ -66,6 +66,7 @@ Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out »
 | Route | Rôle |
 | --- | --- |
 | `GET /settings`, `PUT /settings` | lire ou changer le dossier des historiques |
+| `PUT /settings/coach` | choisir l'IA du coach, `claude_code` ou `api` |
 | `POST /imports/scan` | importer les nouvelles mains de ce dossier |
 | `POST /imports` | importer des fichiers choisis à la main |
 | `GET /hands` | lister les mains : jours, session, position et résultat du héros |
@@ -74,12 +75,12 @@ Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out »
 | `GET /players/{id}/profile` | stats, profil et nombre de mains d'un joueur |
 | `POST /settings/test` | contrôler un dossier sans l'enregistrer |
 | `POST /equity` | equity contre une range et cote du pot |
-| `POST /hands/{id}/analysis` | faire analyser une main par le coach (payant) |
+| `POST /hands/{id}/analysis` | faire analyser une main par le coach |
 | `GET /hands/{id}/analysis` | relire la dernière analyse d'une main |
 | `GET /hands/{id}/coach` | décisions, analyse et questions déjà posées sur une main |
-| `POST /coach/questions` | poser une question au coach, avec `hand_id` pour parler d'une main (payant) |
+| `POST /coach/questions` | poser une question au coach, avec `hand_id` pour parler d'une main |
 | `POST …/analysis/stream`, `POST /coach/questions/stream` | mêmes demandes, avec l'avancement ligne par ligne |
-| `GET /coach/runs/{id}` | journal d'une demande : outils appelés, durées, tokens, coût estimé |
+| `GET /coach/runs/{id}` | journal d'une demande : outils appelés, durées, tokens, équivalent au tarif de l'API |
 
 **Dossier des historiques.** `GET /settings` propose les emplacements Winamax trouvés sur l'ordinateur. Un nouveau dossier n'est enregistré que s'il est lisible et contient des fichiers Winamax. Sur Mac, si l'accès est refusé, autoriser Terminal dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers.
 
@@ -132,12 +133,19 @@ Les stats sont enregistrées à l'import. `--recalculer` les refait toutes, util
 
 ## Faire analyser une main par le coach
 
-Le coach utilise l'API Claude, payante à l'usage et séparée d'un abonnement Claude.
+Le coach passe par [Claude Code](https://code.claude.com/docs/fr/overview), avec ton abonnement Claude (Pro, Max ou Ultra). Aucune clé API n'est nécessaire. « Réglages » permet de choisir l'API Claude à la place.
 
-1. Créer une clé sur https://platform.claude.com, y ajouter du crédit et fixer une limite de dépense.
-2. La coller dans `.env`, à la ligne `ANTHROPIC_API_KEY`. Elle ne doit aller nulle part ailleurs : ni dans le dépôt, ni dans un message.
-3. Relancer l'API.
-4. Ouvrir une main dans l'interface et cliquer sur « Demander l'analyse au coach ».
+1. Si Claude Code n'est pas encore sur l'ordinateur, [l'installer](https://code.claude.com/docs/fr/setup).
+2. Taper `claude auth login` dans un terminal et se connecter avec son compte Claude. Si c'est déjà fait, il n'y a rien à faire.
+3. Ouvrir une main dans l'interface et cliquer sur « Demander l'analyse au coach ».
+
+« Réglages » indique si la connexion est bonne. Quand l'API de POKER.IA tourne dans Docker, elle ne voit pas cette connexion : seule une clé API y fonctionne.
+
+**Limites de l'abonnement.** Chaque analyse et chaque question comptent dans les mêmes limites que tes autres usages de Claude. Une fois la limite atteinte, le coach donne l'heure à laquelle il pourra répondre. Si tu as activé l'usage supplémentaire payant sur ton compte Claude, il peut prendre le relais au-delà de la limite.
+
+**Avec l'API Claude.** Créer une clé sur https://platform.claude.com, y ajouter du crédit et une limite de dépense, la coller dans `.env` à la ligne `ANTHROPIC_API_KEY`, relancer POKER.IA, puis choisir « API Claude » dans « Réglages ». Chaque demande est alors facturée. Tant que « Claude Code » est choisi, cette clé n'est jamais utilisée.
+
+**Usage personnel.** Anthropic réserve la connexion par abonnement à son titulaire : une autre personne qui utilise POKER.IA se connecte avec son propre compte. Pour proposer l'outil à d'autres en service, il faudrait passer par l'API.
 
 **Ce que contient l'analyse.** Pour chaque décision du héros : l'action jouée et l'action recommandée, la range adverse estimée, l'equity contre cette range, l'equity nécessaire pour payer et l'écart entre les deux, l'ajustement au profil et la référence. Les folds préflop évidents sont ignorés. Le coach donne une equity, pas la stratégie optimale d'un solveur.
 
@@ -145,11 +153,11 @@ Le coach utilise l'API Claude, payante à l'usage et séparée d'un abonnement C
 
 **Jugé sans connaître la fin.** Les cartes adverses et le résultat de la main analysée sont cachés à l'IA.
 
-**Payé une seule fois.** Une analyse est enregistrée et relue gratuitement tant que le modèle, les consignes et les outils ne changent pas. `{"refresh": true}` la refait.
+**Analysée une seule fois.** Une analyse est enregistrée et relue sans appeler l'IA tant que le modèle, les consignes et les outils ne changent pas. `{"refresh": true}` la refait.
 
 **Après la session seulement.** Le coach refuse toute demande si une main de la base date de moins de 30 minutes. Ce délai se règle avec `IMPORT_QUIET_MINUTES` dans `.env`.
 
-**Données envoyées.** La main, les stats et les pseudos des joueurs partent vers l'API d'Anthropic. Le modèle par défaut, Claude Opus 5.6, impose leur conservation pendant 30 jours. `COACH_MODEL` permet d'en choisir un autre.
+**Données envoyées.** La main, les stats et les pseudos des joueurs partent chez Anthropic, comme toute conversation avec Claude. Avec un abonnement Pro, Max ou Ultra, elles y sont gardées 30 jours, ou 5 ans et utilisées pour améliorer Claude si ce réglage est activé : le vérifier sur https://claude.ai/settings/data-privacy-controls.
 
 Les consignes du coach sont dans `backend/app/coach/prompt.md`. À chaque modification voulue, augmenter `PROMPT_NUMBER` dans `agent.py`.
 
@@ -159,12 +167,12 @@ Une série de mains inventées, dont la bonne réponse est écrite d'avance, vé
 
 ```sh
 cd backend
-uv run python -m app.evaluation --lister                          # voir les mains, gratuit
+uv run python -m app.evaluation --lister                          # voir les mains, sans IA
 uv run python -m app.evaluation --mains nuts-check-river --essais 1   # essayer sur une main
 uv run python -m app.evaluation                                   # toutes les mains, 3 essais chacune
 ```
 
-**C'est payant**, sauf `--lister` : chaque essai est une vraie analyse. Le coût s'affiche au fur et à mesure. `--budget 5` ne lance plus rien une fois 5 $ dépensés (10 $ par défaut) ; les essais déjà commencés se terminent, le total peut donc dépasser un peu.
+**Chaque essai est une vraie analyse**, faite avec l'IA choisie dans « Réglages ». L'évaluation complète en fait 69 : elle peut atteindre les limites de l'abonnement, et s'arrête alors d'elle-même. Commencer par quelques mains. La consommation s'affiche en dollars, au tarif de l'API ; ce montant n'est facturé qu'avec une clé API. `--budget 5` ne lance plus rien au-delà de 5 $ (10 $ par défaut) ; les essais déjà commencés se terminent.
 
 **Objectif** : au moins 80 % de bonnes recommandations et aucun chiffre inventé. Le bilan donne aussi les verdicts cohérents, les sources, la prudence face à un joueur peu connu et l'absence de range signalée. Ces trois derniers contrôles cherchent des mots-clés : ils servent d'alerte, pas de preuve. Le détail de chaque essai est gardé dans `data/evaluations/`.
 
@@ -206,7 +214,7 @@ cd backend
 uv run pytest
 ```
 
-Le coach y parle à une fausse API Claude : les tests ne coûtent rien et n'ont pas besoin de clé.
+Le vrai Claude Code y parle à une fausse API, sur l'ordinateur : les tests n'utilisent ni compte ni abonnement.
 
 Pour l'interface :
 

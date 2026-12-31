@@ -10,7 +10,6 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-import anthropic
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,6 +21,7 @@ from app.coach.agent import (
     prompt_version,
     recorded_run,
 )
+from app.coach.claude_code import ClaudeCode
 from app.coach.decisions import Decision, key_decisions
 from app.coach.errors import CoachConflict, CoachError
 from app.coach.events import Listener, ignore_events
@@ -149,7 +149,7 @@ def saved_analysis(db: Session, hand_id: int, current_only: bool = False) -> Han
 
 
 def analyse_hand(
-    client: anthropic.Anthropic,
+    client: ClaudeCode,
     db: Session,
     hand_id: int,
     listener: Listener = ignore_events,
@@ -167,8 +167,10 @@ def analyse_hand(
     if running_request(db, RunKind.HAND, hand_id) is not None:
         raise CoachConflict("Cette main est déjà en cours d'analyse.")
 
-    with recorded_run(db, RunKind.HAND, prompt_version(SCHEMA), hand_id=hand_id) as run:
-        conversation = Conversation(client, db, run, SCHEMA, listener)
+    with (
+        recorded_run(db, RunKind.HAND, prompt_version(SCHEMA), hand_id=hand_id) as run,
+        Conversation(client, db, run, SCHEMA, listener) as conversation,
+    ):
         required = _required_equities(conversation, decisions)
         text = conversation.ask(_request(conversation, hand_id, decisions, required))
         for remaining in reversed(range(MAX_CORRECTIONS + 1)):
@@ -195,7 +197,7 @@ def analyse_hand(
 
 
 def running_request(db: Session, kind: RunKind, hand_id: int) -> CoachRun | None:
-    """Demande en cours sur cette main. Évite aussi de la payer deux fois."""
+    """Demande en cours sur cette main. Évite aussi de la lancer deux fois."""
     # Au-delà, la demande a été interrompue sans pouvoir le noter.
     recent = datetime.now(UTC) - timedelta(seconds=2 * MAX_SECONDS)
     running = select(CoachRun).where(

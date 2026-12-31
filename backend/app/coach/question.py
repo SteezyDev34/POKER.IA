@@ -2,12 +2,12 @@
 
 import json
 
-import anthropic
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.coach.agent import Conversation, check_session_is_over, prompt_version, recorded_run
+from app.coach.claude_code import ClaudeCode
 from app.coach.decisions import key_decisions
 from app.coach.events import Listener, ignore_events
 from app.coach.numbers import numbers_in, quantities, unverified_numbers
@@ -15,7 +15,7 @@ from app.coach.review import saved_analysis
 from app.db.models import CoachRun, RunKind, RunStatus, StepKind
 from app.hands.queries import HandDetail, get_hand
 
-# Échanges précédents rappelés au modèle : au-delà, chaque question coûterait de plus en plus cher.
+# Échanges précédents rappelés au modèle : au-delà, chaque question consommerait de plus en plus.
 MAX_REMEMBERED = 10
 
 
@@ -49,7 +49,7 @@ def _exchange(run: CoachRun) -> Exchange:
 
 
 def answer_question(
-    client: anthropic.Anthropic,
+    client: ClaudeCode,
     db: Session,
     question: str,
     hand_id: int | None = None,
@@ -64,25 +64,27 @@ def answer_question(
     check_session_is_over(db)
     earlier = _answered(db, hand_id)[-MAX_REMEMBERED:] if hand_id is not None else []
 
-    with recorded_run(
-        db, RunKind.QUESTION, prompt_version(), hand_id=hand_id, question=question
-    ) as run:
-        conversation = Conversation(client, db, run, listener=listener)
+    with (
+        recorded_run(
+            db, RunKind.QUESTION, prompt_version(), hand_id=hand_id, question=question
+        ) as run,
+        Conversation(client, db, run, listener=listener) as conversation,
+    ):
         known = [float(number.replace(",", ".")) for number in quantities(question)]
-        turns = [question]
-        for past in reversed(earlier):
-            exchange = _exchange(past)
-            turns[:0] = [exchange.question, exchange.answer]
-            known += _journal_numbers(past)
+        parts = []
         if hand is not None:
             opening, numbers = _hand_context(conversation, db, hand)
-            turns[0] = f"{opening}\n\nQuestion : {turns[0]}"
+            parts.append(opening)
             known += numbers
-        for rank, content in enumerate(turns[:-1]):
-            role = "assistant" if rank % 2 else "user"
-            conversation.messages.append({"role": role, "content": content})
+        if earlier:
+            past = [_exchange(run).model_dump(include={"question", "answer"}) for run in earlier]
+            parts.append(
+                "Questions déjà posées sur cette main, avec tes réponses :\n\n"
+                f"{json.dumps(past, ensure_ascii=False)}"
+            )
+            known += [number for run in earlier for number in _journal_numbers(run)]
 
-        text = conversation.ask(turns[-1])
+        text = conversation.ask("\n\n".join([*parts, f"Question : {question}"]))
         answer = Answer(
             run_id=run.id,
             answer=text,

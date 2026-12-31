@@ -212,6 +212,13 @@ class HandImportError(Base):
     )
 
 
+class CoachProvider(enum.StrEnum):
+    """Ce qui paie les réponses du coach."""
+
+    CLAUDE_CODE = "claude_code"
+    API = "api"
+
+
 class AppSettings(Base):
     """Réglages modifiables dans l'interface. Une seule ligne."""
 
@@ -221,6 +228,9 @@ class AppSettings(Base):
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
     # Dossier des historiques. Il peut changer à tout moment : ne jamais l'écrire dans le code.
     history_folder: Mapped[str | None] = mapped_column(Text)
+    coach_provider: Mapped[CoachProvider] = mapped_column(
+        fixed_values(CoachProvider, "coach_provider"), server_default=CoachProvider.CLAUDE_CODE
+    )
 
 
 class RunKind(enum.StrEnum):

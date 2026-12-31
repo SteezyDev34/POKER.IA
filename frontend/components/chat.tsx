@@ -104,7 +104,7 @@ export function Chat({ handId, state, ready, onChanged }: Props) {
           aria-label="Ta question sur cette main"
           placeholder={
             ready === false
-              ? "Le chat attend la clé API (voir les réglages)."
+              ? "Le coach n'est pas connecté (voir les réglages)."
               : "Et s'il bluffe plus souvent que prévu ?"
           }
           disabled={ready === false}
@@ -113,7 +113,7 @@ export function Chat({ handId, state, ready, onChanged }: Props) {
           Envoyer
         </button>
       </form>
-      <p className="muted small">Chaque question est payante, sur ta clé API.</p>
+      <p className="muted small">Chaque question consomme l&apos;IA choisie dans les réglages.</p>
     </section>
   );
 }

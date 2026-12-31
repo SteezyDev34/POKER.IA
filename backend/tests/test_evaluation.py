@@ -9,7 +9,6 @@ from itertools import combinations
 from typing import Any
 
 import eval7
-import httpx2
 import pytest
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
@@ -27,7 +26,7 @@ from app.evaluation.report import Score, describe_case
 from app.evaluation.runner import Result, evaluate, evaluation_database
 from app.hands.queries import get_hand
 from app.stats.profiles import player_profiles
-from tests.fake_claude import FakeClaude, text, tool
+from tests.fake_claude import FakeClaude, HttpError, text, tool
 
 CASES = {case.id: case for case in load_cases()}
 MARGIN = 5
@@ -307,11 +306,11 @@ def test_evaluation_stops_spending(engine: Engine, monkeypatch: pytest.MonkeyPat
     case = CASES["ouvrir-k4o-utg"]
     monkeypatch.setattr(runner, "add_history", lambda db: None)
     with evaluation_database() as apart:
-        # Le premier essai coûte 0,026 $ : le deuxième dépasse le budget, le troisième n'a pas lieu.
+        # Le premier essai vaut 0,026 $ : le deuxième dépasse le budget, le troisième n'a pas lieu.
         paid = FakeClaude(*[coach_reply] * 5)
         assert len(list(evaluate(paid.client, apart, [case], 5, 1, Decimal("0.05")))) == 2
 
-        broken = FakeClaude(*[httpx2.ConnectError("coupé")] * 5)
+        broken = FakeClaude(*[HttpError(0)] * 20)
         results = list(evaluate(broken.client, apart, [case], 5, 1, Decimal(10)))
         assert [result.unavailable for result in results] == [True] * runner.MAX_UNAVAILABLE
 
@@ -319,7 +318,7 @@ def test_evaluation_stops_spending(engine: Engine, monkeypatch: pytest.MonkeyPat
 # Commande
 
 
-def test_command_needs_a_key_only_to_evaluate(
+def test_command_needs_an_account_only_to_evaluate(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["evaluation", "--lister"])
@@ -327,10 +326,10 @@ def test_command_needs_a_key_only_to_evaluate(
     assert all(case.title in capsys.readouterr().out for case in list(CASES.values())[:1])
     assert "à confirmer" in describe_case(CASES["bluff-river-station"])
 
-    def no_key() -> None:
-        raise command.CoachUnavailable("Clé API absente")
+    def signed_out(_: Session) -> None:
+        raise command.CoachUnavailable("Claude Code n'est pas connecté")
 
-    monkeypatch.setattr(command, "get_client", no_key)
+    monkeypatch.setattr(command, "get_client", signed_out)
     monkeypatch.setattr(sys, "argv", ["evaluation"])
     assert command.main() == 2
-    assert "Clé API absente" in capsys.readouterr().err
+    assert "Claude Code n'est pas connecté" in capsys.readouterr().err
