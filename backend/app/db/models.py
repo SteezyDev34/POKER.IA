@@ -246,6 +246,14 @@ class CoachProvider(enum.StrEnum):
     API = "api"
 
 
+class CoachSpeed(enum.StrEnum):
+    """Temps que le coach prend pour répondre."""
+
+    # Réflexion courte et réponse brève.
+    FAST = "fast"
+    DEEP = "deep"
+
+
 class AppSettings(Base):
     """Réglages modifiables dans l'interface. Une seule ligne."""
 
@@ -257,6 +265,9 @@ class AppSettings(Base):
     history_folder: Mapped[str | None] = mapped_column(Text)
     coach_provider: Mapped[CoachProvider] = mapped_column(
         fixed_values(CoachProvider, "coach_provider"), server_default=CoachProvider.CLAUDE_CODE
+    )
+    coach_speed: Mapped[CoachSpeed] = mapped_column(
+        fixed_values(CoachSpeed, "coach_speed"), server_default=CoachSpeed.FAST
     )
 
 

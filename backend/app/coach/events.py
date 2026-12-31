@@ -21,8 +21,18 @@ class TextEvent(BaseModel):
     text: str
 
 
-Listener = Callable[[StepEvent | TextEvent], None]
+class DraftEvent(BaseModel):
+    """Analyse ou conseil en cours d'écriture : tout le texte déjà lisible.
+
+    Ses chiffres ne sont pas encore vérifiés.
+    """
+
+    type: Literal["draft"] = "draft"
+    text: str
 
 
-def ignore_events(_: StepEvent | TextEvent) -> None:
+Listener = Callable[[StepEvent | TextEvent | DraftEvent], None]
+
+
+def ignore_events(_: StepEvent | TextEvent | DraftEvent) -> None:
     """Pour une demande dont personne ne suit l'avancement."""

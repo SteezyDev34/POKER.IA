@@ -13,14 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.api.coach import client_factory
 from app.coach import agent, claude_code
-from app.coach.agent import PROMPT
+from app.coach.agent import BRIEF, PROMPT
 from app.coach.claude_code import ANSWER_TOOL, ClaudeCode
 from app.coach.decisions import is_weak, key_decisions
 from app.coach.numbers import numbers_in, unverified_numbers
-from app.coach.review import SCHEMA
+from app.coach.review import SCHEMA, saved_analysis
 from app.coach.tools import tool_definitions
 from app.config import get_settings
-from app.db.models import CoachRun, Hand, HandPlayer, Player, RunStatus
+from app.db.models import CoachRun, CoachSpeed, Hand, HandPlayer, Player, RunStatus
 from app.hands.queries import get_hand
 from app.main import app
 from tests.fake_claude import FakeClaude, HttpError, text, tool
@@ -147,7 +147,7 @@ def test_numbers_must_come_from_a_tool() -> None:
 
 def test_question_runs_the_tools_and_leaves_a_trace(api: TestClient, coach: Any) -> None:
     fake = coach(
-        [tool("get_range", format="cash", position="BTN", action="open")],
+        [tool("pot_odds", pot=2, to_call=5)],
         [text("Je calcule."), tool("calc_equity", hero="Ah Kd", villain_range="QQ", board="")],
         lambda request: [text(f"Ton equity est de {equity(request)} %. Mise 33 % du pot.")],
     )
@@ -163,16 +163,16 @@ def test_question_runs_the_tools_and_leaves_a_trace(api: TestClient, coach: Any)
 
     # L'erreur de l'outil est rendue au modèle, et l'historique ne fait que s'allonger.
     first, second, third = fake.requests
-    assert PROMPT in first["system"] and first["output_config"] == {"effort": "medium"}
+    assert PROMPT in first["system"] and first["output_config"] == {"effort": "low"}
     refused = second["messages"][-1]["content"][0]
-    assert refused["is_error"] and "Aucune range" in refused["content"]
+    assert refused["is_error"] and "trop petit" in refused["content"]
     assert third["messages"][: len(second["messages"])] == second["messages"]
 
     run = api.get(f"/coach/runs/{body['run_id']}").json()
     assert (run["status"], run["question"]) == ("done", "Mon equity avec AK ?")
     assert [(step["kind"], step["name"], step["is_error"]) for step in run["steps"]] == [
         ("model", "claude-opus-5-6", False),
-        ("tool", "get_range", True),
+        ("tool", "pot_odds", True),
         ("model", "claude-opus-5-6", False),
         ("tool", "calc_equity", False),
         ("model", "claude-opus-5-6", False),
@@ -279,7 +279,9 @@ def test_the_user_can_choose_the_api(
     assert api.put("/settings/coach", json={"provider": "autre"}).status_code == 422
 
     monkeypatch.setattr(get_settings(), "anthropic_api_key", SecretStr(""))
+    assert api.put("/settings/coach", json={"speed": "deep"}).json()["coach_speed"] == "deep"
     chosen = api.put("/settings/coach", json={"provider": "api"}).json()
+    assert chosen["coach_speed"] == "deep"
     assert (chosen["coach_provider"], chosen["coach_ready"]) == ("api", False)
     assert "ANTHROPIC_API_KEY" in chosen["coach_problem"]
 
@@ -295,11 +297,13 @@ def test_the_user_can_choose_the_api(
         name: fake.client.environment[name]
         for name in ("ANTHROPIC_BASE_URL", "NO_PROXY", "CLAUDE_CONFIG_DIR")
     }
-    plugged = ClaudeCode(client.provider, client.environment | address)
+    plugged = ClaudeCode(client.provider, client.environment | address, client.speed)
     app.dependency_overrides[client_factory] = lambda: lambda _: plugged
     assert api.post("/coach/questions", json={"question": "?"}).status_code == 200
     headers = json.dumps(fake.requests[0]["headers"])
     assert "sk-secrete" in headers and "abonnement" not in headers
+    asked = fake.requests[0]
+    assert asked["output_config"] == {"effort": "medium"} and BRIEF not in asked["system"]
     refused = api.post("/coach/questions", json={"question": "?"}).json()["detail"]
     assert "Clé API refusée" in refused
 
@@ -356,7 +360,7 @@ def test_analysis_takes_every_number_from_the_journal(
     results = [
         (step["name"], json.loads(step["result"]))
         for step in run["steps"]
-        if step["kind"] == "tool"
+        if step["kind"] == "tool" and not step["is_error"]
     ]
     equities = [result["equity"] for name, result in results if name == "calc_equity"]
     odds = [result["required_equity"] for name, result in results if name == "pot_odds"]
@@ -381,8 +385,28 @@ def test_the_end_of_the_hand_is_hidden(
     assert "Qs" not in sent and "result_bb" not in sent and "rake_bb" not in sent
 
 
+def test_opponents_are_known_from_the_start(
+    api: TestClient, coach: Any, hand_id: int, alice: int
+) -> None:
+    """Une analyse ne demande que deux appels au modèle : l'equity, puis la réponse."""
+    fake = coach(equity_calls(), answer(review(alice)))
+    run_id = analyse(api, hand_id).json()["run_id"]
+    first = fake.requests[0]
+    assert BRIEF in first["system"] and "get_range" not in first["tools"]
+    assert "get_player_profile :" in first["messages"][0]["content"]
+    # Trop peu de mains sur eux : la moyenne des adversaires est donnée aussi.
+    assert "get_average_opponent :" in first["messages"][0]["content"]
+    steps = api.get(f"/coach/runs/{run_id}").json()["steps"]
+    assert [step["kind"] for step in steps].count("model") == 2
+
+
 def test_analysis_is_paid_once(
-    api: TestClient, coach: Any, hand_id: int, alice: int, monkeypatch: pytest.MonkeyPatch
+    api: TestClient,
+    db: Session,
+    coach: Any,
+    hand_id: int,
+    alice: int,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert api.get(f"/hands/{hand_id}/analysis").status_code == 404
     fake = coach(*[equity_calls(), answer(review(alice))] * 3)
@@ -392,6 +416,10 @@ def test_analysis_is_paid_once(
     assert len(fake.requests) == 2
 
     assert analyse(api, hand_id, refresh=True).json()["run_id"] > first["run_id"]
+    # Une analyse rapide ne passe pas pour une analyse approfondie.
+    claude_code.set_speed(db, CoachSpeed.DEEP)
+    assert saved_analysis(db, hand_id, current_only=True) is None
+    claude_code.set_speed(db, CoachSpeed.FAST)
     # Un autre modèle donne une autre analyse.
     monkeypatch.setattr(get_settings(), "coach_model", "autre-modele")
     other = analyse(api, hand_id).json()

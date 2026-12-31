@@ -5,9 +5,15 @@ from typing import Self
 from fastapi import APIRouter, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
-from app.coach.claude_code import connection_problem, get_provider, set_provider
+from app.coach.claude_code import (
+    connection_problem,
+    get_provider,
+    get_speed,
+    set_provider,
+    set_speed,
+)
 from app.config import get_settings
-from app.db.models import CoachProvider
+from app.db.models import CoachProvider, CoachSpeed
 from app.db.session import SessionDep
 from app.imports.folder import (
     FolderError,
@@ -75,6 +81,7 @@ class SettingsResponse(BaseModel):
     # Emplacements connus qui existent sur cet ordinateur, à proposer sans les imposer.
     suggestions: list[str]
     coach_provider: CoachProvider
+    coach_speed: CoachSpeed
     # Ce qui empêche le coach de répondre. Tout le reste fonctionne quand même.
     coach_problem: str | None
     coach_ready: bool
@@ -87,7 +94,9 @@ class SettingsUpdate(BaseModel):
 
 
 class CoachSettingsUpdate(BaseModel):
-    provider: CoachProvider
+    # Seuls les choix envoyés changent.
+    provider: CoachProvider | None = None
+    speed: CoachSpeed | None = None
 
 
 class FolderCheck(BaseModel):
@@ -143,6 +152,7 @@ def read_settings(db: SessionDep) -> SettingsResponse:
         message=message,
         suggestions=suggest_folders(),
         coach_provider=provider,
+        coach_speed=get_speed(db),
         coach_problem=problem,
         coach_ready=problem is None,
     )
@@ -178,6 +188,9 @@ def update_settings(db: SessionDep, update: SettingsUpdate) -> SettingsResponse:
 
 @router.put("/settings/coach", tags=["réglages"])
 def update_coach(db: SessionDep, update: CoachSettingsUpdate) -> SettingsResponse:
-    """Choisit l'IA du coach : l'abonnement, par Claude Code, ou l'API Claude, avec une clé."""
-    set_provider(db, update.provider)
+    """Choisit l'IA du coach (abonnement par Claude Code, ou API avec une clé) et sa vitesse."""
+    if update.provider is not None:
+        set_provider(db, update.provider)
+    if update.speed is not None:
+        set_speed(db, update.speed)
     return read_settings(db)

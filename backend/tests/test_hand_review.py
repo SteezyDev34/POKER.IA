@@ -125,13 +125,19 @@ def test_analysis_can_be_followed(
 ) -> None:
     coach(equity_calls(), answer(review(alice)))
     path = f"/hands/{hand_ids[1]}/analysis/stream"
-    *steps, last = follow(api, path, {})
-    # Le JSON de l'analyse n'est jamais envoyé en morceaux.
-    assert {event["type"] for event in steps} == {"step"}
+    *events, last = follow(api, path, {})
+    # Le texte s'affiche pendant l'écriture, sans le JSON qui l'entoure.
+    steps = [event for event in events if event["type"] == "step"]
+    drafts = [event["text"] for event in events if event["type"] == "draft"]
+    assert len(drafts) == 2 and drafts[0].startswith("Décision 1 : ")
+    assert len(drafts[0]) < len(drafts[1]) and drafts[1].endswith("Main bien jouée.")
+    assert "{" not in drafts[1] and events[len(steps) :] == events[-2:]
     assert [event["tool"] for event in steps] == [
         "pot_odds",
         "pot_odds",
         "get_hand",
+        *["get_player_profile"] * 5,
+        "get_average_opponent",
         None,
         *["calc_equity"] * 4,
         None,

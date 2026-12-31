@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.coach.errors import CoachUnavailable
 from app.config import get_settings
-from app.db.models import AppSettings, CoachProvider
+from app.db.models import AppSettings, CoachProvider, CoachSpeed
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,7 @@ class ClaudeCode:
     provider: CoachProvider = CoachProvider.CLAUDE_CODE
     # Variables ajoutées. Jamais affichées : elles peuvent contenir la clé API.
     environment: dict[str, str] = field(default_factory=dict, repr=False)
+    speed: CoachSpeed = CoachSpeed.FAST
 
     def options(
         self,
@@ -106,16 +107,26 @@ def set_provider(db: Session, provider: CoachProvider) -> None:
     db.commit()
 
 
+def get_speed(db: Session) -> CoachSpeed:
+    row = db.get(AppSettings, 1)
+    return row.coach_speed if row else CoachSpeed.FAST
+
+
+def set_speed(db: Session, speed: CoachSpeed) -> None:
+    db.merge(AppSettings(id=1, coach_speed=speed))
+    db.commit()
+
+
 def get_client(db: Session) -> ClaudeCode:
     """L'IA choisie dans les réglages, ou la raison pour laquelle elle ne peut pas répondre."""
-    provider = get_provider(db)
+    provider, speed = get_provider(db), get_speed(db)
     if (problem := connection_problem(provider)) is not None:
         raise CoachUnavailable(problem)
     if provider is CoachProvider.CLAUDE_CODE:
-        return ClaudeCode()
+        return ClaudeCode(speed=speed)
     # La clé passe avant toute connexion à un abonnement.
     key = get_settings().anthropic_api_key.get_secret_value()
-    return ClaudeCode(provider, {"ANTHROPIC_API_KEY": key, "CLAUDE_CODE_OAUTH_TOKEN": ""})
+    return ClaudeCode(provider, {"ANTHROPIC_API_KEY": key, "CLAUDE_CODE_OAUTH_TOKEN": ""}, speed)
 
 
 def connection_problem(provider: CoachProvider) -> str | None:

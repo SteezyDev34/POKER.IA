@@ -59,7 +59,6 @@ def test_definitions_follow_the_strict_schema_rules() -> None:
         "get_hand",
         "calc_equity",
         "pot_odds",
-        "get_range",
         "get_player_profile",
         "get_average_opponent",
         "get_session_profile",
@@ -140,9 +139,8 @@ def test_pot_odds(db: Session) -> None:
 
 
 def test_get_range_never_invents(db: Session) -> None:
-    arguments = {"format": "cash", "position": "BTN", "action": "open"}
-    assert "Aucune range pour cette situation" in error(db, "get_range", **arguments)
-    assert "position" in error(db, "get_range", **arguments | {"position": "bouton"})
+    # Sans aucune range enregistrée, l'outil n'est pas proposé.
+    assert error(db, "get_range", format="cash", position="BTN", action="open")
 
 
 def test_get_player_profile(db: Session, hands: list[Hand]) -> None:

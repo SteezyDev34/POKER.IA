@@ -1251,6 +1251,10 @@ th {
   gap: 0.7rem;
 }
 
+.draft p:first-child {
+  white-space: pre-line;
+}
+
 .progress ul {
   margin: 0.2rem 0 0;
   padding-left: 1.1rem;

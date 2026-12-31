@@ -17,7 +17,7 @@ from app.coach.advice import Advice
 from app.coach.claude_code import ClaudeCode, get_client
 from app.coach.decisions import Decision, key_decisions, required_equity
 from app.coach.errors import CoachConflict, CoachError, CoachUnavailable
-from app.coach.events import Listener, StepEvent, TextEvent, ignore_events
+from app.coach.events import DraftEvent, Listener, StepEvent, TextEvent, ignore_events
 from app.coach.question import Answer, Exchange, answer_question, hand_exchanges
 from app.coach.review import HandAnalysis, analyse_hand, running_request, saved_analysis
 from app.db.models import CoachRun, RunKind, RunStatus, StepKind
@@ -99,7 +99,9 @@ class PingEvent(BaseModel):
     type: Literal["ping"] = "ping"
 
 
-class CoachEvent(RootModel[StepEvent | TextEvent | DoneEvent | ErrorEvent | PingEvent]):
+class CoachEvent(
+    RootModel[StepEvent | TextEvent | DraftEvent | DoneEvent | ErrorEvent | PingEvent]
+):
     pass
 
 

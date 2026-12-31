@@ -46,6 +46,7 @@ def test_folder_is_remembered_and_scanned(api: TestClient, tmp_path: Path) -> No
         "message": "1 fichier(s) trouvé(s)",
         "suggestions": [],
         "coach_provider": "claude_code",
+        "coach_speed": "fast",
         "coach_problem": None,
         "coach_ready": False,
     }

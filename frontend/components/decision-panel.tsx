@@ -26,16 +26,24 @@ interface Props {
 
 export function DecisionPanel({ hand, state, ready, current, onSelect, onChanged }: Props) {
   const [steps, setSteps] = useState<(string | null)[]>();
+  /** Texte en cours d'écriture. */
+  const [draft, setDraft] = useState("");
   const [error, setError] = useState<string>();
   const { analysis, decisions } = state;
   const running = steps !== undefined || state.analysis_running;
 
   async function analyse(refresh: boolean) {
     setSteps([]);
+    setDraft("");
     setError(undefined);
     try {
       await follow(`/hands/${hand.id}/analysis/stream`, { refresh }, (event) => {
-        if (event.type === "step") setSteps((last) => [...(last ?? []), event.tool]);
+        if (event.type === "step") {
+          setSteps((last) => [...(last ?? []), event.tool]);
+          setDraft("");
+        } else if (event.type === "draft") {
+          setDraft(event.text);
+        }
       });
     } catch (failure) {
       setError(messageOf(failure));
@@ -71,7 +79,7 @@ export function DecisionPanel({ hand, state, ready, current, onSelect, onChanged
           </p>
         </Notice>
       )}
-      {running && <CoachProgress steps={steps ?? []} />}
+      {running && <CoachProgress steps={steps ?? []} draft={steps && draft} />}
       {error && <Notice tone="error">{error}</Notice>}
 
       <ol className="decisions">
