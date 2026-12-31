@@ -35,6 +35,15 @@ class SimulationRequest(BaseModel):
     mode: SimulationMode
     # Pour `replay` : nombre d'actions du vrai coup à garder, blindes comprises.
     actions: int = Field(0, ge=0, le=10_000)
+    # Pour `deal` : tes deux cartes, par exemple « Ah Kd ». Vide : au hasard.
+    cards: str | None = Field(None, max_length=10)
+
+
+class DealRequest(BaseModel):
+    # Tes deux cartes. Vide : au hasard.
+    cards: str | None = Field(None, max_length=10)
+    # Garder les positions au lieu d'avancer le bouton.
+    same_seats: bool = False
 
 
 class PlayRequest(BaseModel):
@@ -68,7 +77,7 @@ def _refused(error: IllegalAction) -> HTTPException:
 def create(db: SessionDep, hand_id: Id, request: SimulationRequest) -> SimulationDetail:
     """Amène les joueurs d'une main dans le simulateur : le vrai coup, ou une nouvelle donne."""
     try:
-        simulation = create_simulation(db, hand_id, request.mode, request.actions)
+        simulation = create_simulation(db, hand_id, request.mode, request.actions, request.cards)
     except IllegalAction as error:
         db.rollback()
         raise _refused(error) from error
@@ -116,10 +125,12 @@ def rewind_actions(db: SessionDep, simulation_id: Id, request: RewindRequest) ->
 
 
 @router.post("/simulations/{simulation_id}/next", responses=NOT_FOUND | REFUSED)
-def deal_next(db: SessionDep, simulation_id: Id) -> SimulationDetail:
-    """Nouvelle donne avec les mêmes joueurs : le bouton avance d'un siège."""
+def deal_next(db: SessionDep, simulation_id: Id, request: DealRequest) -> SimulationDetail:
+    """Nouvelle donne avec les mêmes joueurs, et tes cartes si tu les choisis."""
+    simulation = _find(db, simulation_id)
     try:
-        return describe_simulation(db, next_deal(db, _find(db, simulation_id)))
+        dealt = next_deal(db, simulation, request.cards, request.same_seats)
+        return describe_simulation(db, dealt)
     except IllegalAction as error:
         raise _refused(error) from error
 

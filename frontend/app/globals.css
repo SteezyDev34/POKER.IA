@@ -804,6 +804,42 @@ th {
   background: var(--raised);
 }
 
+.card-picker {
+  display: grid;
+  flex-basis: 100%;
+  gap: 0.6rem;
+  justify-items: center;
+  padding: 0.8rem;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 2.6rem));
+  gap: 3px;
+  justify-content: center;
+  width: 100%;
+}
+
+.card-grid button {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+}
+
+.card-grid .playing-card {
+  width: 100%;
+  min-width: 0;
+  height: 2.2rem;
+}
+
+.card-grid [aria-pressed="true"] {
+  border-color: #f0b429;
+  box-shadow: 0 0 0 2px #f0b429;
+}
+
 .turn-title {
   text-align: center;
 }
@@ -1328,6 +1364,11 @@ th {
   .bet {
     left: calc(50% + var(--x) * 20%);
     top: calc(50% + var(--y) * 24%);
+  }
+
+  .card-grid .playing-card {
+    flex-direction: column;
+    font-size: 0.7rem;
   }
 
   .action-log li {

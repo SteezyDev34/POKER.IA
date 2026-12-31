@@ -234,7 +234,7 @@ def test_new_deals_move_the_button(api: TestClient, db: Session) -> None:
     hand_id = add_hand(api, db, make_hand(SHOWDOWN))
     first = simulate(api, hand_id, "deal")
     assert {p["pseudo"]: p["position"] for p in first["players"]}["Hero"] == "UTG"
-    second = api.post(f"/simulations/{first['id']}/next").json()
+    second = api.post(f"/simulations/{first['id']}/next", json={}).json()
     assert (first["button_seat"], second["button_seat"]) == (6, 1)
     assert hero(second)["position"] == "BB"
     assert second["pot_bb"] == 1.5 and len(second["actions"]) == 2
@@ -244,6 +244,27 @@ def test_new_deals_move_the_button(api: TestClient, db: Session) -> None:
         for player in simulation.players:
             cards += player["cards"].split()
         assert len(cards) == len(set(cards)) == 17
+
+
+def test_hero_chooses_the_starting_cards(api: TestClient, db: Session) -> None:
+    hand_id = add_hand(api, db, make_hand(SHOWDOWN))
+    url = f"/hands/{hand_id}/simulations"
+    first = api.post(url, json={"mode": "deal", "cards": "7s 7d"}).json()
+    assert (hero(first)["cards"], hero(first)["real_cards"]) == ("7s 7d", False)
+    body = {"cards": "As Ks", "same_seats": True}
+    second = api.post(f"/simulations/{first['id']}/next", json=body).json()
+    assert hero(second)["cards"] == "As Ks"
+    assert second["button_seat"] == first["button_seat"]
+
+    for simulation in db.scalars(select(Simulation)):
+        cards = simulation.board.split()
+        for player in simulation.players:
+            cards += player["cards"].split()
+        assert len(set(cards)) == 17
+
+    for wrong in ("As", "As As", "As Ks Qs", "Zz Ks", ""):
+        assert api.post(url, json={"mode": "deal", "cards": wrong}).status_code == 409
+    assert api.post(url, json={"mode": "replay", "cards": "As Ks"}).status_code == 409
 
 
 def test_rewind_brings_back_the_same_cards(api: TestClient, db: Session) -> None:

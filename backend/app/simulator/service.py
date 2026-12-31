@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Hand, HandPlayer, Simulation, SimulationMode
-from app.equity.service import RANKS, SUITS, pot_odds
+from app.equity.service import RANKS, SUITS, EquityError, parse_cards, pot_odds
 from app.hands.queries import FORCED, HandAction, HandPlayerDetail, get_hand
 from app.parsers.base import HandError
 from app.parsers.model import ActionType, Street
@@ -101,9 +101,15 @@ class SimulationSummary(BaseModel):
 
 
 def create_simulation(
-    db: Session, hand_id: int, mode: SimulationMode, played: int = 0
+    db: Session,
+    hand_id: int,
+    mode: SimulationMode,
+    played: int = 0,
+    cards: str | None = None,
 ) -> Simulation | None:
     """Part d'une main importée. `played` : nombre d'actions du vrai coup à garder.
+
+    `cards` : cartes choisies par le héros, pour une nouvelle donne seulement.
 
     None : la main n'existe pas.
     """
@@ -121,7 +127,9 @@ def create_simulation(
         occupied = sorted(player.seat for player in row.players)
         # Siège du bouton vide : le dernier joueur avant les blindes en joue le rôle.
         before = [seat for seat in occupied if seat <= row.button_seat]
-        return _deal(db, row, before[-1] if before else occupied[-1])
+        return _deal(db, row, before[-1] if before else occupied[-1], cards)
+    if cards is not None:
+        raise IllegalAction("Pour choisir tes cartes, lance une nouvelle donne.")
 
     moves = [
         Move(
@@ -146,14 +154,37 @@ def create_simulation(
     return simulation
 
 
-def next_deal(db: Session, simulation: Simulation) -> Simulation:
-    """Nouvelle donne avec les mêmes joueurs et leurs stacks de départ ; le bouton avance."""
+def next_deal(
+    db: Session, simulation: Simulation, cards: str | None = None, same_seats: bool = False
+) -> Simulation:
+    """Nouvelle donne avec les mêmes joueurs et leurs stacks de départ.
+
+    Le bouton avance, sauf avec `same_seats`, qui garde les positions.
+    """
     occupied = sorted(player["seat"] for player in simulation.players)
-    after = [seat for seat in occupied if seat > simulation.button_seat]
-    return _deal(db, db.get_one(Hand, simulation.hand_id), after[0] if after else occupied[0])
+    if same_seats:
+        # Siège du bouton vide, dans un vrai coup : même règle qu'à la première donne.
+        before = [seat for seat in occupied if seat <= simulation.button_seat]
+        button = before[-1] if before else occupied[-1]
+    else:
+        after = [seat for seat in occupied if seat > simulation.button_seat]
+        button = after[0] if after else occupied[0]
+    return _deal(db, db.get_one(Hand, simulation.hand_id), button, cards)
 
 
-def _deal(db: Session, hand: Hand, button: int) -> Simulation:
+def _chosen(cards: str) -> str:
+    try:
+        chosen = parse_cards(cards)
+    except EquityError as error:
+        raise IllegalAction(str(error)) from error
+    if len(chosen) != 2 or len(set(chosen)) != 2:
+        raise IllegalAction("Choisis deux cartes différentes.")
+    return " ".join(chosen)
+
+
+def _deal(db: Session, hand: Hand, button: int, cards: str | None) -> Simulation:
+    hero = next(player.player_id for player in hand.players if player.est_heros)
+    known = {} if cards is None else {hero: _chosen(cards)}
     seats = {player.seat: player for player in hand.players}
     occupied = sorted(seats, key=lambda seat: (seat <= button, seat))
     # En duel, le bouton paie la petite blinde.
@@ -186,7 +217,7 @@ def _deal(db: Session, hand: Hand, button: int) -> Simulation:
     except HandError as error:
         raise IllegalAction(f"Donne impossible : {error}.") from error
     positions = {seats[seat].player_id: position for seat, position in by_seat.items()}
-    simulation = _add(db, hand, SimulationMode.DEAL, button, positions, moves, {}, [])
+    simulation = _add(db, hand, SimulationMode.DEAL, button, positions, moves, known, [])
     db.commit()
     return simulation
 
@@ -220,7 +251,7 @@ def _add(
             "stack_bb": str(player.stack_bb),
             "cards": cards or f"{deck.pop()} {deck.pop()}",
             "is_hero": player.est_heros,
-            "real_cards": cards is not None,
+            "real_cards": cards is not None and mode is SimulationMode.REPLAY,
         }
 
     players = [described(player) for player in hand.players]

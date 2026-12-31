@@ -17,6 +17,7 @@ import { isForced } from "@/lib/replay";
 import { simulationFrame } from "@/lib/simulation";
 import { useApi } from "@/lib/use-api";
 import { AdvicePanel } from "./advice-panel";
+import { CardPicker } from "./card-picker";
 import { Result } from "./home";
 import { Notice } from "./notice";
 import { PlayerPanel } from "./player-panel";
@@ -43,6 +44,7 @@ function Play({ initial }: { initial: Simulation }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [chosenId, setChosenId] = useState<number>();
+  const [picking, setPicking] = useState(false);
   const [allHands, setAllHands] = useState(false);
 
   const path = `/simulations/${simulation.id}`;
@@ -132,13 +134,27 @@ function Play({ initial }: { initial: Simulation }) {
               </button>
               <button
                 type="button"
+                onClick={() => setPicking(!picking)}
+                aria-expanded={picking}
+                disabled={busy}
+              >
+                Choisir ma main
+              </button>
+              <button
+                type="button"
                 className={simulation.finished ? "primary" : undefined}
-                onClick={() => change("next")}
+                onClick={() => change("next", {})}
                 disabled={busy}
               >
                 Donne suivante →
               </button>
             </div>
+            {picking && (
+              <CardPicker
+                busy={busy}
+                onDeal={(cards) => change("next", { cards, same_seats: true })}
+              />
+            )}
             <Log simulation={simulation} />
           </section>
           <PlayerPanel

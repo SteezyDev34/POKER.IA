@@ -523,7 +523,7 @@ export interface paths {
         put?: never;
         /**
          * Deal Next
-         * @description Nouvelle donne avec les mêmes joueurs : le bouton avance d'un siège.
+         * @description Nouvelle donne avec les mêmes joueurs, et tes cartes si tu les choisis.
          */
         post: operations["deal_next_simulations__simulation_id__next_post"];
         delete?: never;
@@ -678,6 +678,16 @@ export interface components {
          * @enum {string}
          */
         Confidence: "faible" | "moyenne" | "élevée";
+        /** DealRequest */
+        DealRequest: {
+            /** Cards */
+            cards?: string | null;
+            /**
+             * Same Seats
+             * @default false
+             */
+            same_seats: boolean;
+        };
         /**
          * Decision
          * @description Montants en big blinds, au moment où le héros doit parler.
@@ -1598,6 +1608,8 @@ export interface components {
              * @default 0
              */
             actions: number;
+            /** Cards */
+            cards?: string | null;
         };
         /** SimulationSummary */
         SimulationSummary: {
@@ -2818,7 +2830,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DealRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
