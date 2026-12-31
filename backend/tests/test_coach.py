@@ -1,5 +1,4 @@
 import json
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -29,18 +28,6 @@ from tests.winamax_hands import SHOWDOWN, WALK, make_hand
 
 RANGE = "QQ+, AKs, AKo"
 BOARDS = ["", "", "As 9c 4h", "As 9c 4h 2d", "As 9c 4h 2d Jc"]
-
-
-@pytest.fixture
-def coach(api: TestClient) -> Iterator[Any]:
-    """`coach(réponses…)` branche Claude Code sur une fausse API."""
-
-    def plug(*replies: Any) -> FakeClaude:
-        fake = FakeClaude(*replies)
-        app.dependency_overrides[client_factory] = lambda: lambda _: fake.client
-        return fake
-
-    yield plug
 
 
 def add_hand(api: TestClient, db: Session, content: str) -> int:

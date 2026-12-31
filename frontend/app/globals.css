@@ -777,6 +777,91 @@ th {
   color: var(--on-accent);
 }
 
+.action-log span {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 0.85rem;
+}
+
+/* Simulateur */
+
+.start-simulation,
+.turn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.turn-panel {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.turn-title {
+  text-align: center;
+}
+
+.simulation-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.simulation-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.simulation-list .start-simulation {
+  margin-left: auto;
+}
+
+.advice {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.advice h4 {
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.advice .decisions > li {
+  padding: 0.6rem 0.8rem;
+}
+
+.option-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.7rem;
+}
+
+.option-title button {
+  margin-left: auto;
+  padding: 0.15rem 0.7rem;
+}
+
+.earlier-advice summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.earlier-advice .advice {
+  padding-top: 0.6rem;
+}
+
 /* Joueurs */
 
 .tabs {

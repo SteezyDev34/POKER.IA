@@ -1,6 +1,7 @@
 import type { components } from "./schema";
 
 type Schemas = components["schemas"];
+export type Advice = Schemas["Advice"];
 export type Action = Schemas["HandAction"];
 export type ActionType = Schemas["ActionType"];
 export type AverageOpponent = Schemas["AverageOpponent"];
@@ -23,12 +24,18 @@ export type RangePosition = Schemas["RangePosition"];
 export type ReviewedDecision = Schemas["ReviewedDecision"];
 export type SessionHand = Schemas["SessionHand"];
 export type Settings = Schemas["SettingsResponse"];
+export type Simulation = Schemas["SimulationDetail"];
+export type SimulationCoach = Schemas["SimulationCoach"];
+export type SimulationSummary = Schemas["SimulationSummary"];
 export type Stat = Schemas["Stat"];
 export type Street = Schemas["Street"];
 export type StyleLimits = Schemas["Range"];
 export type StyleRule = Schemas["ProfileRule"];
 export type TablePlayer = Schemas["TablePlayer"];
 export type Verdict = Schemas["Verdict"];
+
+/** Ce qu'il faut d'une main, vraie ou simulée, pour dessiner la table. */
+export type TableHand = Pick<Hand, "max_seats" | "button_seat" | "players">;
 
 /** Échec dont le message peut être montré tel quel. */
 export class ApiError extends Error {}

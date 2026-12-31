@@ -176,7 +176,7 @@ def analyse_hand(
             unverified = [] if review is None else _unverified(conversation, review, reviewed)
             if not remaining or not (problems or unverified):
                 break
-            text = conversation.ask(_correction(problems, unverified))
+            text = conversation.ask(correction(problems, unverified))
         if problems or review is None:
             raise CoachError(f"Analyse incomplète malgré les corrections : {' '.join(problems)}")
         analysis = HandAnalysis(
@@ -261,7 +261,9 @@ def _check(
         if item.villain is not None:
             if item.villain.player_id not in {rival.player_id for rival in decision.opponents}:
                 problems.append(f"{where} ce joueur n'est plus dans le coup.")
-            equity = _find_equity(conversation, decision, item.villain.range)
+            equity = find_equity(
+                conversation, decision.hero_cards or "", decision.board, item.villain.range
+            )
             if equity is None:
                 problems.append(
                     f"{where} aucun appel réussi à calc_equity avec hero « {decision.hero_cards} »"
@@ -291,10 +293,10 @@ def _check(
     return review, reviewed, problems
 
 
-def _find_equity(conversation: Conversation, decision: Decision, villain: str) -> float | None:
+def find_equity(conversation: Conversation, hero: str, board: str, villain: str) -> float | None:
     """Equity déjà calculée pour ces cartes, ce board et cette range, dans le journal."""
     try:
-        wanted = _spot(decision.hero_cards or "", decision.board, villain)
+        wanted = _spot(hero, board, villain)
     except EquityError:
         return None
     for name, arguments, result in reversed(conversation.results):
@@ -323,7 +325,7 @@ def _unverified(
     return unverified_numbers(texts, [*conversation.known_numbers(), *shown, *advised])
 
 
-def _correction(problems: list[str], unverified: list[str]) -> str:
+def correction(problems: list[str], unverified: list[str]) -> str:
     lines = list(problems)
     if unverified:
         lines.append(
@@ -331,4 +333,4 @@ def _correction(problems: list[str], unverified: list[str]) -> str:
             "un outil, ou écrire la phrase sans chiffre."
         )
     listed = "\n".join(f"- {line}" for line in lines)
-    return f"Corrige ces points, puis renvoie l'analyse complète :\n{listed}"
+    return f"Corrige ces points, puis renvoie la réponse complète :\n{listed}"

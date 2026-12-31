@@ -1,11 +1,11 @@
 import type { CSSProperties } from "react";
-import type { Hand } from "@/lib/api";
+import type { TableHand } from "@/lib/api";
 import { bb, describeAction, STREET_NAMES } from "@/lib/format";
 import type { Frame } from "@/lib/replay";
 import { Card, Cards, HiddenCards } from "./cards";
 
 interface Props {
-  hand: Hand;
+  hand: TableHand;
   frame: Frame;
   selectedId: number;
   onSelect: (playerId: number) => void;

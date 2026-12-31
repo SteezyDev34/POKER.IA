@@ -49,9 +49,9 @@ MAX_SECONDS = 600
 MAX_RESULT_CHARACTERS = 500_000
 
 
-def prompt_version(schema: dict[str, Any] | None = None) -> str:
+def prompt_version(schema: dict[str, Any] | None = None, prompt: str = PROMPT) -> str:
     """Numéro des consignes, suivi d'une empreinte de tout ce qui peut changer la réponse."""
-    content = json.dumps([PROMPT, EFFORT, tool_definitions(), schema], sort_keys=True)
+    content = json.dumps([prompt, EFFORT, tool_definitions(), schema], sort_keys=True)
     return f"{PROMPT_NUMBER}-{hashlib.sha256(content.encode()).hexdigest()[:8]}"
 
 
@@ -62,12 +62,14 @@ def recorded_run(
     version: str,
     hand_id: int | None = None,
     question: str | None = None,
+    simulation_id: int | None = None,
 ) -> Iterator[CoachRun]:
     """Enregistre la demande, puis sa réussite ou son échec."""
     run = CoachRun(
         kind=kind,
         hand_id=hand_id,
         question=question,
+        simulation_id=simulation_id,
         model=get_settings().coach_model,
         prompt_version=version,
         status=RunStatus.RUNNING,
@@ -99,13 +101,14 @@ class Conversation:
         run: CoachRun,
         schema: dict[str, Any] | None = None,
         listener: Listener = ignore_events,
+        prompt: str = PROMPT,
     ) -> None:
         self.provider = client.provider
         self.db = db
         self.run = run
         self.schema = schema
         self.listener = listener
-        self.context = ToolContext(db, run.hand_id)
+        self.context = ToolContext(db, run.hand_id, simulated=run.kind is RunKind.SIMULATION)
         self.started = monotonic()
         # Appels d'outils réussis : nom, paramètres, résultat.
         self.results: list[tuple[str, dict[str, Any], Any]] = []
@@ -117,7 +120,7 @@ class Conversation:
             client.options(
                 model=run.model,
                 effort=EFFORT,
-                prompt=PROMPT,
+                prompt=prompt,
                 tools=[self._as_tool(definition) for definition in tool_definitions()],
                 max_turns=self.max_calls,
                 schema=schema,

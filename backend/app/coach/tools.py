@@ -37,6 +37,8 @@ class ToolContext:
     # Main que le coach analyse. Aucun outil ne montre alors ce qui s'est passé après elle, quels
     # que soient les paramètres choisis par le modèle.
     reviewed_hand_id: int | None = None
+    # La main analysée se joue autrement dans le simulateur : la vraie ne doit pas être montrée.
+    simulated: bool = False
 
 
 @dataclass(frozen=True)
@@ -239,6 +241,10 @@ def _get_hand(context: ToolContext, arguments: HandArguments) -> Any:
         raise ToolError(
             f"La main {arguments.hand_id} a été jouée après la main analysée "
             f"({horizon.hand_id}) : le héros ne pouvait pas la connaître."
+        )
+    if context.simulated and arguments.hand_id == context.reviewed_hand_id:
+        raise ToolError(
+            "Cette main est la vraie main d'origine : elle dévoilerait la suite du coup simulé."
         )
     hand = get_hand(context.db, arguments.hand_id)
     if hand is None:
