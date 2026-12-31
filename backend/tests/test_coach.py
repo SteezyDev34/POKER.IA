@@ -490,13 +490,12 @@ def test_refused_without_paying(
     assert analyse(api, hand_id).status_code == 200
 
 
-def test_nothing_while_the_hero_is_playing(
-    api: TestClient, db: Session, coach: Any, hand_id: int
+def test_a_hand_just_played_can_be_reviewed(
+    api: TestClient, db: Session, coach: Any, hand_id: int, alice: int
 ) -> None:
-    fake = coach()
-    now = datetime.now(UTC) - timedelta(minutes=5)
+    now = datetime.now(UTC)
     add_hand(api, db, make_hand(WALK, rank=2, date=f"{now:%Y/%m/%d %H:%M:%S}"))
-    refusals = [analyse(api, hand_id), api.post("/coach/questions", json={"question": "?"})]
-    for response in refusals:
-        assert response.status_code == 409 and "après la session" in response.json()["detail"]
-    assert fake.requests == []
+    coach(equity_calls(), answer(review(alice)))
+    assert analyse(api, hand_id).status_code == 200
+    coach([text("Bien joué.")])
+    assert api.post("/coach/questions", json={"question": "?"}).status_code == 200

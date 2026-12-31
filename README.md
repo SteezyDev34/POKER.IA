@@ -155,8 +155,6 @@ Le coach passe par [Claude Code](https://code.claude.com/docs/fr/overview), avec
 
 **Analysée une seule fois.** Une analyse est enregistrée et relue sans appeler l'IA tant que le modèle, les consignes et les outils ne changent pas. `{"refresh": true}` la refait.
 
-**Après la session seulement.** Le coach refuse toute demande si une main de la base date de moins de 30 minutes. Ce délai se règle avec `IMPORT_QUIET_MINUTES` dans `.env`.
-
 **Données envoyées.** La main, les stats et les pseudos des joueurs partent chez Anthropic, comme toute conversation avec Claude. Avec un abonnement Pro, Max ou Ultra, elles y sont gardées 30 jours, ou 5 ans et utilisées pour améliorer Claude si ce réglage est activé : le vérifier sur https://claude.ai/settings/data-privacy-controls.
 
 Les consignes du coach sont dans `backend/app/coach/prompt.md`. À chaque modification voulue, augmenter `PROMPT_NUMBER` dans `agent.py`.
