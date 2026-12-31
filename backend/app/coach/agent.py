@@ -1,29 +1,41 @@
-"""Boucle qui fait dialoguer le modèle et les outils, et journal de chaque appel."""
+"""Conversation entre le modèle et les outils, et journal de chaque appel."""
 
+import asyncio
 import hashlib
 import json
 import logging
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from functools import lru_cache
 from pathlib import Path
 from time import monotonic
-from typing import Any
+from typing import Any, Self
 
-import anthropic
-import httpx2
-from anthropic.types import Message
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeSDKClient,
+    ClaudeSDKError,
+    Message,
+    RateLimitEvent,
+    ResultMessage,
+    SdkMcpTool,
+    StreamEvent,
+    TextBlock,
+    ToolAnnotations,
+    ToolUseBlock,
+)
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.coach.claude_code import ANSWER_TOOL, SIGN_IN, ClaudeCode
 from app.coach.errors import CoachConflict, CoachError, CoachUnavailable
 from app.coach.events import Listener, StepEvent, TextEvent, ignore_events
 from app.coach.numbers import numbers_in
 from app.coach.pricing import estimate_cost
 from app.coach.tools import ToolContext, ToolResult, run_tool, tool_definitions
 from app.config import get_settings
-from app.db.models import CoachRun, CoachStep, Hand, RunKind, RunStatus, StepKind
+from app.db.models import CoachProvider, CoachRun, CoachStep, Hand, RunKind, RunStatus, StepKind
 
 logger = logging.getLogger(__name__)
 
@@ -32,23 +44,10 @@ PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8")
 PROMPT_NUMBER = 1
 
 EFFORT = "medium"
-# Réflexion du modèle comprise.
-MAX_TOKENS = 32_000
-# Durée maximale d'une demande, vérifiée avant chaque appel au modèle.
+# Durée maximale d'une demande, corrections comprises.
 MAX_SECONDS = 600
-# Sans aucune nouvelle de l'API pendant ce temps, l'appel est abandonné.
-SILENCE_SECONDS = 120
-
-
-@lru_cache
-def get_client() -> anthropic.Anthropic:
-    key = get_settings().anthropic_api_key.get_secret_value()
-    if not key:
-        raise CoachUnavailable(
-            "Clé API absente : l'ajouter dans le fichier .env, à la ligne ANTHROPIC_API_KEY, "
-            "puis relancer l'API."
-        )
-    return anthropic.Anthropic(api_key=key, timeout=SILENCE_SECONDS)
+# Au-delà, Claude Code rangerait le résultat d'un outil dans un fichier que le coach ne lit pas.
+MAX_RESULT_CHARACTERS = 500_000
 
 
 def prompt_version(schema: dict[str, Any] | None = None) -> str:
@@ -103,33 +102,76 @@ def recorded_run(
 
 
 class Conversation:
-    """Échange avec le modèle. L'historique ne fait que s'allonger : l'API refuse toute retouche."""
+    """Échange avec le modèle, par Claude Code. S'utilise avec `with`, qui arrête le programme."""
 
     def __init__(
         self,
-        client: anthropic.Anthropic,
+        client: ClaudeCode,
         db: Session,
         run: CoachRun,
         schema: dict[str, Any] | None = None,
         listener: Listener = ignore_events,
     ) -> None:
-        self.client = client
+        self.provider = client.provider
         self.db = db
         self.run = run
+        self.schema = schema
         self.listener = listener
         self.context = ToolContext(db, run.hand_id)
-        self.messages: list[Any] = []
-        self.model_calls = 0
         self.started = monotonic()
         # Appels d'outils réussis : nom, paramètres, résultat.
         self.results: list[tuple[str, dict[str, Any], Any]] = []
-        self.output_config: dict[str, Any] = {"effort": EFFORT}
-        if schema is not None:
-            self.output_config["format"] = {"type": "json_schema", "schema": schema}
+        self.steps = 0
+        self.call: ModelCall | None = None
+        self.limit_resets_at: int | None = None
+        self.max_calls = get_settings().coach_max_iterations
+        self.claude = ClaudeSDKClient(
+            client.options(
+                model=run.model,
+                effort=EFFORT,
+                prompt=PROMPT,
+                tools=[self._as_tool(definition) for definition in tool_definitions()],
+                max_turns=self.max_calls,
+                schema=schema,
+            )
+        )
+        self.connected = False
+        # Garde le même programme, donc la même conversation, d'un message à l'autre.
+        self.runner = asyncio.Runner()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        try:
+            self.runner.run(self.claude.disconnect())
+        finally:
+            self.runner.close()
+
+    def _as_tool(self, definition: dict[str, Any]) -> SdkMcpTool[Any]:
+        name = definition["name"]
+
+        async def handler(arguments: dict[str, Any]) -> dict[str, Any]:
+            result = self.call_tool(name, arguments)
+            return {
+                "content": [{"type": "text", "text": result.content}],
+                "is_error": result.is_error,
+            }
+
+        return SdkMcpTool(
+            name=name,
+            description=definition["description"],
+            input_schema=definition["input_schema"],
+            handler=handler,
+            annotations=ToolAnnotations(
+                readOnlyHint=True, maxResultSizeChars=MAX_RESULT_CHARACTERS
+            ),
+        )
 
     def call_tool(self, name: str, arguments: dict[str, Any]) -> ToolResult:
         """Exécute un outil et le note dans le journal."""
         self.listener(StepEvent(tool=name))
+        order = self._next_order()
         started = monotonic()
         try:
             result = run_tool(self.context, name, arguments)
@@ -138,6 +180,7 @@ class Conversation:
             self.db.rollback()
             result = ToolResult("Erreur interne de l'outil : continuer sans lui.", is_error=True)
         self._record(
+            ordre=order,
             kind=StepKind.TOOL,
             name=name,
             arguments=arguments,
@@ -155,132 +198,167 @@ class Conversation:
             yield from numbers_in(result)
 
     def ask(self, text: str) -> str:
-        """Envoie un message et exécute les outils demandés, jusqu'à la réponse finale."""
-        self.messages.append({"role": "user", "content": text})
-        while True:
-            response = self._call_model()
-            self.messages.append({"role": "assistant", "content": response.content})
-            if response.stop_reason == "end_turn":
-                texts = [block.text for block in response.content if block.type == "text"]
-                if not texts or not texts[-1].strip():
-                    raise CoachError("Le modèle a rendu une réponse vide.")
-                # Avec un format imposé, la réponse est dans le dernier bloc.
-                return texts[-1] if "format" in self.output_config else "\n\n".join(texts)
+        """Envoie un message et rend la réponse finale, une fois les outils demandés exécutés.
 
-            results = []
-            for block in response.content:
-                if block.type == "tool_use":
-                    result = self.call_tool(block.name, block.input)
-                    results.append(
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": block.id,
-                            "content": result.content,
-                            "is_error": result.is_error,
-                        }
-                    )
-            self.messages.append({"role": "user", "content": results})
-
-    def _call_model(self) -> Message:
-        """Un appel au modèle, qui se termine par une réponse ou par des outils à exécuter."""
-        retried = False
-        while True:
-            limit = get_settings().coach_max_iterations
-            if self.model_calls >= limit:
-                raise CoachError(f"Arrêt après {limit} appels au modèle, sans réponse finale.")
-            if monotonic() - self.started > MAX_SECONDS:
-                raise CoachError(f"Arrêt après {MAX_SECONDS // 60} minutes, sans réponse finale.")
-            self.model_calls += 1
-            response = self._send()
-            match response.stop_reason:
-                case "end_turn" | "tool_use":
-                    return response
-                case "schema_enforcement_failed" if not retried:
-                    # Réponse à jeter : la même demande peut réussir au second essai.
-                    retried = True
-                case "schema_enforcement_failed":
-                    raise CoachError("Le modèle n'a pas respecté le format demandé.")
-                case "max_tokens":
-                    raise CoachError("La réponse du modèle est trop longue : elle a été coupée.")
-                case "refusal":
-                    raise CoachError("Le modèle a refusé de répondre à cette demande.")
-                case reason:
-                    raise CoachError(f"Le modèle s'est arrêté sans finir ({reason}).")
-
-    def _send(self) -> Message:
-        self.listener(StepEvent(tool=None))
-        model = self.run.model
+        Avec un format imposé, la réponse est du JSON.
+        """
         # Rend la connexion à la base pendant l'appel, qui peut durer.
         self.db.commit()
-        started = monotonic()
         try:
-            with self.client.messages.stream(
-                model=model,
-                max_tokens=MAX_TOKENS,
-                system=PROMPT,
-                tools=tool_definitions(),
-                messages=self.messages,
-                output_config=self.output_config,
-                cache_control={"type": "ephemeral"},
-            ) as stream:
-                # Un format imposé donne du JSON, illisible tant qu'il n'est pas complet.
-                if "format" not in self.output_config:
-                    for piece in stream.text_stream:
-                        self.listener(TextEvent(text=piece))
-                response = stream.get_final_message()
-        except (anthropic.APIError, httpx2.HTTPError) as error:
-            failure = _explain(error)
-            logger.warning("Appel à l'API Claude en échec : %r", error)
+            result = self.runner.run(self._exchange(text))
+        except TimeoutError as error:
+            raise CoachError(
+                f"Arrêt après {MAX_SECONDS // 60} minutes, sans réponse finale."
+            ) from error
+        except ClaudeSDKError as error:
+            logger.warning("Claude Code en échec : %r", error)
+            raise CoachUnavailable("Claude Code s'est arrêté : réessayer.") from error
+        return self._answer(result)
+
+    async def _exchange(self, text: str) -> ResultMessage:
+        async with asyncio.timeout(MAX_SECONDS - (monotonic() - self.started)):
+            if not self.connected:
+                await self.claude.connect()
+                self.connected = True
+            await self.claude.query(text)
+            result = None
+            async for message in self.claude.receive_response():
+                self._follow(message)
+                if isinstance(message, ResultMessage):
+                    result = message
+        if result is None:
+            raise CoachUnavailable("Claude Code s'est arrêté avant de répondre : réessayer.")
+        return result
+
+    def _follow(self, message: Message) -> None:
+        """Note chaque appel au modèle et transmet le texte au fur et à mesure."""
+        if isinstance(message, RateLimitEvent):
+            info = message.rate_limit_info
+            self.limit_resets_at = info.resets_at if info.status == "rejected" else None
+        elif isinstance(message, AssistantMessage) and self.call is not None:
+            for block in message.content:
+                if isinstance(block, TextBlock):
+                    self.call.texts.append(block.text)
+                elif isinstance(block, ToolUseBlock) and block.name == ANSWER_TOOL:
+                    self.call.texts.append(json.dumps(block.input, ensure_ascii=False))
+        elif isinstance(message, StreamEvent):
+            event = message.event
+            match event["type"]:
+                case "message_start":
+                    self.listener(StepEvent(tool=None))
+                    self.call = ModelCall(
+                        self._next_order(), event["message"]["model"], event["message"]["usage"]
+                    )
+                case "content_block_delta" if self.schema is None:
+                    # Un format imposé donne du JSON, illisible tant qu'il n'est pas complet.
+                    if event["delta"]["type"] == "text_delta":
+                        self.listener(TextEvent(text=event["delta"]["text"]))
+                case "message_delta" if self.call is not None:
+                    self._end_call(event["delta"].get("stop_reason"), event.get("usage") or {})
+
+    def _end_call(self, stop_reason: str | None, usage: dict[str, Any]) -> None:
+        call, self.call = self.call, None
+        assert call is not None
+        usage = call.usage | {name: count for name, count in usage.items() if count is not None}
+        self._record(
+            ordre=call.order,
+            kind=StepKind.MODEL,
+            name=call.model,
+            result="\n\n".join(call.texts),
+            is_error=stop_reason not in ("end_turn", "tool_use"),
+            duration_ms=_elapsed(call.started),
+            input_tokens=usage.get("input_tokens") or 0,
+            cache_write_tokens=usage.get("cache_creation_input_tokens") or 0,
+            cache_read_tokens=usage.get("cache_read_input_tokens") or 0,
+            output_tokens=usage.get("output_tokens") or 0,
+            cost_usd=estimate_cost(call.model, usage),
+        )
+
+    def _answer(self, result: ResultMessage) -> str:
+        if result.stop_reason == "refusal":
+            raise CoachError("Le modèle a refusé de répondre à cette demande.")
+        if "output token maximum" in (result.result or ""):
+            raise CoachError("La réponse du modèle est trop longue : elle a été coupée.")
+        if result.terminal_reason == "api_error":
+            failure = self._explain(result)
+            logger.warning("Claude Code n'a pas pu répondre : %s", result.result)
             self._record(
+                ordre=self._next_order(),
                 kind=StepKind.MODEL,
-                name=model,
+                name=self.run.model,
                 result=str(failure),
                 is_error=True,
-                duration_ms=_elapsed(started),
+                duration_ms=result.duration_ms,
             )
-            raise failure from error
-        usage = response.usage
-        self._record(
-            kind=StepKind.MODEL,
-            name=response.model,
-            result="\n\n".join(block.text for block in response.content if block.type == "text"),
-            is_error=response.stop_reason not in ("end_turn", "tool_use"),
-            duration_ms=_elapsed(started),
-            input_tokens=usage.input_tokens,
-            cache_write_tokens=usage.cache_creation_input_tokens or 0,
-            cache_read_tokens=usage.cache_read_input_tokens or 0,
-            output_tokens=usage.output_tokens,
-            cost_usd=estimate_cost(model, usage),
-        )
-        return response
+            raise failure
+        if result.subtype == "error_max_turns":
+            raise CoachError(f"Arrêt après {self.max_calls} appels au modèle, sans réponse finale.")
+        if (
+            result.subtype == "error_max_structured_output_retries"
+            or result.stop_reason == "schema_enforcement_failed"
+        ):
+            raise CoachError("Le modèle n'a pas respecté le format demandé.")
+        if result.is_error:
+            raise CoachError(f"Le modèle s'est arrêté sans finir ({result.subtype}).")
+        if self.schema is not None:
+            if result.structured_output is None:
+                raise CoachError("Le modèle n'a pas respecté le format demandé.")
+            return json.dumps(result.structured_output, ensure_ascii=False)
+        if not (result.result or "").strip():
+            raise CoachError("Le modèle a rendu une réponse vide.")
+        return result.result or ""
+
+    def _explain(self, result: ResultMessage) -> CoachError:
+        status, said = result.api_error_status, (result.result or "").lower()
+        if "hit your" in said or self.limit_resets_at is not None:
+            text = "Limite de ton forfait Claude atteinte"
+            if self.limit_resets_at is not None:
+                moment = datetime.fromtimestamp(self.limit_resets_at)
+                text += f" jusqu'au {moment:%d/%m à %H:%M}"
+            text += ". Elle est partagée avec tes autres usages de Claude."
+        elif self.provider is CoachProvider.API and status in (401, 403):
+            text = "Clé API refusée : vérifier ANTHROPIC_API_KEY dans le fichier .env."
+        elif "credit balance" in said or status == 402:
+            text = "Crédit épuisé : en ajouter sur https://platform.claude.com, partie Billing."
+        elif status in (401, 403) or "log in" in said or "logged in" in said or "/login" in said:
+            text = f"Claude Code n'est plus connecté : {SIGN_IN}."
+        elif status == 404 or "not available with" in said:
+            text = (
+                f"Le modèle {self.run.model} n'est pas accessible avec ce compte : en choisir un "
+                "autre à la ligne COACH_MODEL du fichier .env."
+            )
+        elif status == 429:
+            text = "Claude limite les demandes en ce moment : réessayer plus tard."
+        elif status is not None and status < 500:
+            text = f"Demande refusée par Claude (erreur {status})."
+        elif status is None:
+            text = "Claude est injoignable : vérifier la connexion internet."
+        else:
+            text = "Claude est indisponible ou saturé : réessayer plus tard."
+        return CoachUnavailable(text)
+
+    def _next_order(self) -> int:
+        """Place dans le journal, prise au début d'une étape : un outil peut finir avant l'appel
+        au modèle qui l'a demandé."""
+        self.steps += 1
+        return self.steps
 
     def _record(self, **values: Any) -> None:
-        self.run.steps.append(CoachStep(ordre=len(self.run.steps) + 1, **values))
+        self.run.steps.append(CoachStep(**values))
         # Tout de suite : le journal doit rester même si la suite échoue.
         self.db.commit()
 
 
+@dataclass
+class ModelCall:
+    """Appel au modèle en cours."""
+
+    order: int
+    model: str
+    usage: dict[str, Any]
+    texts: list[str] = field(default_factory=list)
+    started: float = field(default_factory=monotonic)
+
+
 def _elapsed(started: float) -> int:
     return round((monotonic() - started) * 1000)
-
-
-def _explain(error: Exception) -> CoachUnavailable:
-    status = error.status_code if isinstance(error, anthropic.APIStatusError) else None
-    # Un crédit épuisé peut arriver en erreur 400, avec ce seul indice dans le message.
-    if status == 402 or "credit balance" in str(error).lower():
-        text = "Crédit épuisé : en ajouter sur https://platform.claude.com, partie Billing."
-    elif status in (401, 403):
-        text = "Clé API refusée : vérifier ANTHROPIC_API_KEY dans le fichier .env."
-    elif status == 404:
-        text = "Modèle inconnu : vérifier COACH_MODEL dans le fichier .env."
-    elif status == 429:
-        text = "Limite d'utilisation de l'API atteinte : réessayer plus tard."
-    elif status is not None and status < 500:
-        text = f"Demande refusée par l'API Claude (erreur {status})."
-    elif isinstance(error, anthropic.APITimeoutError | httpx2.TimeoutException):
-        text = "L'API Claude n'a pas répondu à temps : réessayer."
-    elif status is None and isinstance(error, anthropic.APIConnectionError | httpx2.HTTPError):
-        text = "API Claude injoignable : vérifier la connexion internet."
-    else:
-        text = "L'API Claude est indisponible ou saturée : réessayer plus tard."
-    return CoachUnavailable(text)

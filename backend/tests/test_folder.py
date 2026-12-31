@@ -38,13 +38,15 @@ def test_folder_is_remembered_and_scanned(api: TestClient, tmp_path: Path) -> No
 
     saved = api.put("/settings", json={"history_folder": f"  {history} "})
     assert saved.status_code == 200
-    # Dépend du .env de l'ordinateur.
-    assert isinstance(saved.json()["coach_ready"], bool)
-    assert saved.json() | {"coach_ready": False} == {
+    # Dépend de l'ordinateur.
+    assert saved.json()["coach_ready"] is (saved.json()["coach_problem"] is None)
+    assert saved.json() | {"coach_ready": False, "coach_problem": None} == {
         "history_folder": str(history),
         "folder_ok": True,
         "message": "1 fichier(s) trouvé(s)",
         "suggestions": [],
+        "coach_provider": "claude_code",
+        "coach_problem": None,
         "coach_ready": False,
     }
     assert api.get("/settings").json() == saved.json()

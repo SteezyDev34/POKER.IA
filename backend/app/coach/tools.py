@@ -1,6 +1,6 @@
 """Outils que le LLM peut appeler. Tout chiffre donné par le coach vient de l'un d'eux.
 
-`tool_definitions` donne la liste à envoyer à l'API Claude ; `run_tool` exécute un appel. Une
+`tool_definitions` donne la liste à présenter au modèle ; `run_tool` exécute un appel. Une
 erreur prévisible (main inconnue, carte illisible…) revient au modèle sous forme de message, pour
 qu'il corrige sa demande ou dise ce qui manque au lieu d'inventer.
 """
@@ -123,7 +123,7 @@ BeforeHandId = Annotated[
 
 
 class Arguments(BaseModel):
-    # Un paramètre inconnu est une erreur ; le mode strict de l'API demande aussi cette règle.
+    # Un paramètre inconnu est une erreur.
     model_config = ConfigDict(extra="forbid")
 
 
@@ -411,12 +411,11 @@ def without_titles(schema: Any) -> Any:
 
 
 def tool_definitions() -> list[dict[str, Any]]:
-    """Outils actifs, au format attendu par l'API Claude, toujours dans le même ordre."""
+    """Outils actifs, toujours dans le même ordre."""
     return [
         {
             "name": tool.name,
             "description": tool.description,
-            "strict": True,
             "input_schema": without_titles(tool.arguments.model_json_schema()),
         }
         for tool in TOOLS.values()

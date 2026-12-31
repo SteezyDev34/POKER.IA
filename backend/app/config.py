@@ -22,10 +22,10 @@ class Settings(BaseSettings):
     session_gap_minutes: PositiveInt = 30
     # Un historique modifié depuis moins longtemps attend : l'outil sert après la session.
     import_quiet_minutes: PositiveInt = 30
-    # Sans clé, tout fonctionne sauf le coach.
+    # Ne sert que si l'API Claude est choisie dans les réglages.
     anthropic_api_key: SecretStr = SecretStr("")
     coach_model: str = "claude-opus-5-6"
-    # Nombre maximal d'appels au modèle pour une demande.
+    # Nombre maximal d'appels au modèle pour une réponse.
     coach_max_iterations: PositiveInt = 15
 
     @property

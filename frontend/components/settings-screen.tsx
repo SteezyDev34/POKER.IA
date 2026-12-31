@@ -2,6 +2,7 @@
 
 import type { Settings } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
+import { CoachForm } from "./coach-form";
 import { FolderForm } from "./folder-form";
 import { Notice } from "./notice";
 
@@ -21,27 +22,10 @@ export function SettingsScreen() {
           </section>
           <section className="card">
             <h2>Coach IA</h2>
-            {settings.coach_ready ? (
-              <p>Une clé API est renseignée : le coach peut répondre.</p>
-            ) : (
-              <CoachKeyHelp />
-            )}
+            <CoachForm settings={settings} onSaved={reload} />
           </section>
         </>
       )}
     </div>
-  );
-}
-
-export function CoachKeyHelp() {
-  return (
-    <p>
-      Le coach attend une clé API Claude, payante à l&apos;usage. Elle se crée sur{" "}
-      <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">
-        platform.claude.com
-      </a>
-      , se colle dans le fichier <code>.env</code> à la ligne <code>ANTHROPIC_API_KEY</code>, puis il
-      faut relancer POKER.IA. Tout le reste fonctionne sans elle.
-    </p>
   );
 }

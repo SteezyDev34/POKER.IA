@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   follow,
@@ -12,7 +13,6 @@ import {
 import { bb, describeMove, formatDate, percent, points, STREET_NAMES, VERDICTS } from "@/lib/format";
 import { CoachProgress } from "./coach-progress";
 import { Notice } from "./notice";
-import { CoachKeyHelp } from "./settings-screen";
 
 interface Props {
   hand: Hand;
@@ -50,7 +50,7 @@ export function DecisionPanel({ hand, state, ready, current, onSelect, onChanged
         <h2>Tes décisions</h2>
         {analysis && !running && ready && (
           <button type="button" className="link" onClick={() => analyse(true)}>
-            Refaire l&apos;analyse (payant)
+            Refaire l&apos;analyse
           </button>
         )}
       </div>
@@ -61,12 +61,14 @@ export function DecisionPanel({ hand, state, ready, current, onSelect, onChanged
       {analysis && <p className="summary">{analysis.summary}</p>}
       {decisions.length > 0 && !analysis && !running && ready && (
         <button type="button" className="primary" onClick={() => analyse(false)}>
-          Demander l&apos;analyse au coach (payant)
+          Demander l&apos;analyse au coach
         </button>
       )}
       {decisions.length > 0 && !analysis && ready === false && (
         <Notice tone="info">
-          <CoachKeyHelp />
+          <p>
+            Le coach n&apos;est pas connecté : voir les <Link href="/reglages">réglages</Link>.
+          </p>
         </Notice>
       )}
       {running && <CoachProgress steps={steps ?? []} />}

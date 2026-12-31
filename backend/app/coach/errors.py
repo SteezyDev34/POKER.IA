@@ -6,8 +6,8 @@ class CoachError(Exception):
 
 
 class CoachUnavailable(CoachError):
-    """L'IA n'a pas pu répondre : clé absente ou refusée, réseau, service saturé…"""
+    """L'IA n'a pas pu répondre : compte non connecté, limite du forfait, réseau…"""
 
 
 class CoachConflict(CoachError):
-    """Demande refusée avant tout appel payant."""
+    """Demande refusée sans appeler l'IA."""

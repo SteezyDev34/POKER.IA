@@ -2,26 +2,29 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
-import anthropic
-import httpx2
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.coach import client_factory
-from app.coach import agent
+from app.coach import agent, claude_code
 from app.coach.agent import PROMPT
+from app.coach.claude_code import ANSWER_TOOL, ClaudeCode
 from app.coach.decisions import is_weak, key_decisions
 from app.coach.numbers import numbers_in, unverified_numbers
 from app.coach.review import SCHEMA
+from app.coach.tools import tool_definitions
 from app.config import get_settings
 from app.db.models import CoachRun, Hand, HandPlayer, Player, RunStatus
 from app.hands.queries import get_hand
 from app.main import app
-from tests.fake_claude import FakeClaude, text, tool
+from tests.fake_claude import FakeClaude, HttpError, text, tool
 from tests.winamax_hands import SHOWDOWN, WALK, make_hand
 
 RANGE = "QQ+, AKs, AKo"
@@ -30,11 +33,11 @@ BOARDS = ["", "", "As 9c 4h", "As 9c 4h 2d", "As 9c 4h 2d Jc"]
 
 @pytest.fixture
 def coach(api: TestClient) -> Iterator[Any]:
-    """`coach(réponses…)` branche une fausse API Claude."""
+    """`coach(réponses…)` branche Claude Code sur une fausse API."""
 
     def plug(*replies: Any) -> FakeClaude:
         fake = FakeClaude(*replies)
-        app.dependency_overrides[client_factory] = lambda: lambda: fake.client
+        app.dependency_overrides[client_factory] = lambda: lambda _: fake.client
         return fake
 
     yield plug
@@ -173,16 +176,10 @@ def test_question_runs_the_tools_and_leaves_a_trace(api: TestClient, coach: Any)
 
     # L'erreur de l'outil est rendue au modèle, et l'historique ne fait que s'allonger.
     first, second, third = fake.requests
-    assert first["system"] == PROMPT and "format" not in first["output_config"]
+    assert PROMPT in first["system"] and first["output_config"] == {"effort": "medium"}
     refused = second["messages"][-1]["content"][0]
     assert refused["is_error"] and "Aucune range" in refused["content"]
     assert third["messages"][: len(second["messages"])] == second["messages"]
-    assert [block["type"] for block in third["messages"][3]["content"]] == [
-        "thinking",
-        "text",
-        "tool_use",
-    ]
-    assert third["messages"][3]["content"][0]["signature"] == "signature-2"
 
     run = api.get(f"/coach/runs/{body['run_id']}").json()
     assert (run["status"], run["question"]) == ("done", "Mon equity avec AK ?")
@@ -227,53 +224,124 @@ def test_a_crashing_tool_does_not_stop_the_coach(
     assert result["is_error"] and "secret" not in result["content"]
 
 
-def http_error(status: int, message: str = "raté") -> httpx2.Response:
-    return httpx2.Response(status, json={"type": "error", "error": {"message": message}})
+LIMIT_HEADERS = {
+    "anthropic-ratelimit-unified-status": "rejected",
+    "anthropic-ratelimit-unified-reset": "1893456000",
+    "anthropic-ratelimit-unified-representative-claim": "five_hour",
+}
 
 
 @pytest.mark.parametrize(
     ("reply", "code", "message"),
     [
-        (http_error(401), 503, "Clé API refusée"),
-        (http_error(400, "Your credit balance is too low"), 503, "Crédit épuisé"),
-        (http_error(400), 503, "erreur 400"),
-        (http_error(404), 503, "Modèle inconnu"),
-        (http_error(429), 503, "Limite d'utilisation"),
-        (http_error(529), 503, "saturée"),
-        (httpx2.ConnectError("coupé"), 503, "connexion internet"),
-        (httpx2.ReadTimeout("lent"), 503, "à temps"),
-        ("max_tokens", 502, "trop longue"),
+        (HttpError(401), 503, "claude auth login"),
+        (HttpError(400), 503, "erreur 400"),
+        (HttpError(404), 503, "COACH_MODEL"),
+        (HttpError(429), 503, "limite les demandes"),
+        (HttpError(429, LIMIT_HEADERS), 503, "Limite de ton forfait Claude atteinte jusqu'au"),
+        (HttpError(529), 503, "saturé"),
+        (HttpError(0), 503, "connexion internet"),
         ("refusal", 502, "refusé"),
+        ("max_tokens", 502, "trop longue"),
+        ("schema_enforcement_failed", 502, "format demandé"),
         ("end_turn", 502, "vide"),
     ],
 )
 def test_failures_are_explained_and_recorded(
     api: TestClient, db: Session, coach: Any, reply: Any, code: int, message: str
 ) -> None:
-    coach(reply)
+    # Claude Code redemande parfois, jusqu'à trois fois.
+    coach(*[reply] * 4)
     response = api.post("/coach/questions", json={"question": "?"})
-    assert (response.status_code, message in response.json()["detail"]) == (code, True)
+    assert response.status_code == code and message in response.json()["detail"], response.text
     run = db.scalars(select(CoachRun)).one()
-    assert (run.status, len(run.steps)) == (RunStatus.FAILED, 1)
+    assert run.status == RunStatus.FAILED and run.steps
 
 
-def test_calls_cut_by_the_limit_are_not_run(api: TestClient, coach: Any) -> None:
-    """Une réponse hors format est jetée, puis demandée une seconde fois."""
-    fake = coach("schema_enforcement_failed", [text("Voilà.")])
-    assert api.post("/coach/questions", json={"question": "?"}).json()["answer"] == "Voilà."
-    assert fake.requests[0]["messages"] == fake.requests[1]["messages"]
-
-    coach("schema_enforcement_failed", "schema_enforcement_failed")
-    assert api.post("/coach/questions", json={"question": "?"}).status_code == 502
-
-
-def test_missing_key(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def signed_in(monkeypatch: pytest.MonkeyPatch, method: str | None) -> None:
+    status = json.dumps({"loggedIn": method is not None, "authMethod": method or "none"})
     monkeypatch.setattr(
-        get_settings(), "anthropic_api_key", type(get_settings().anthropic_api_key)("")
+        claude_code.subprocess, "run", lambda *_, **__: SimpleNamespace(stdout=status)
     )
-    agent.get_client.cache_clear()
-    response = api.post("/coach/questions", json={"question": "?"})
-    assert response.status_code == 503 and "ANTHROPIC_API_KEY" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("method", "problem"),
+    [(None, "claude auth login"), ("api_key", "payant à l'usage"), ("claude.ai", None)],
+)
+def test_the_coach_needs_a_subscription(
+    api: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str | None,
+    problem: str | None,
+) -> None:
+    signed_in(monkeypatch, method)
+    assert api.get("/settings").json()["coach_ready"] is (problem is None)
+    if problem is None:
+        assert claude_code.get_client(db) == ClaudeCode()
+    else:
+        response = api.post("/coach/questions", json={"question": "?"})
+        assert response.status_code == 503 and problem in response.json()["detail"]
+
+
+def test_the_user_can_choose_the_api(
+    api: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signed_in(monkeypatch, "claude.ai")
+    assert api.put("/settings/coach", json={"provider": "autre"}).status_code == 422
+
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", SecretStr(""))
+    chosen = api.put("/settings/coach", json={"provider": "api"}).json()
+    assert (chosen["coach_provider"], chosen["coach_ready"]) == ("api", False)
+    assert "ANTHROPIC_API_KEY" in chosen["coach_problem"]
+
+    # La clé choisie sert, même si un abonnement est connecté, et ne s'affiche nulle part.
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", SecretStr("sk-secrete"))
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "abonnement")
+    settings = api.get("/settings")
+    assert settings.json()["coach_ready"] and "sk-secrete" not in settings.text
+    client = claude_code.get_client(db)
+    assert "sk-secrete" not in repr(client)
+    fake = FakeClaude([text("Voilà.")], *[HttpError(401)] * 4)
+    address = {
+        name: fake.client.environment[name]
+        for name in ("ANTHROPIC_BASE_URL", "NO_PROXY", "CLAUDE_CONFIG_DIR")
+    }
+    plugged = ClaudeCode(client.provider, client.environment | address)
+    app.dependency_overrides[client_factory] = lambda: lambda _: plugged
+    assert api.post("/coach/questions", json={"question": "?"}).status_code == 200
+    headers = json.dumps(fake.requests[0]["headers"])
+    assert "sk-secrete" in headers and "abonnement" not in headers
+    refused = api.post("/coach/questions", json={"question": "?"}).json()["detail"]
+    assert "Clé API refusée" in refused
+
+    assert api.put("/settings/coach", json={"provider": "claude_code"}).json()["coach_ready"]
+
+
+def test_sign_in_is_read_from_the_real_program(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
+    # Une clé oubliée dans le terminal ne doit pas servir.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-oubliee")
+    assert "n'est pas connecté" in (claude_code.sign_in_problem() or "")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "abonnement")
+    assert claude_code.sign_in_problem() is None
+
+
+def test_claude_code_only_gets_our_tools(
+    api: TestClient, coach: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-oubliee")
+    fake = coach([text("Voilà.")])
+    question = "/help @/etc/hostname"
+    assert api.post("/coach/questions", json={"question": question}).status_code == 200
+    asked = fake.requests[0]
+    assert set(asked["tools"]) == {tool["name"] for tool in tool_definitions()}
+    assert asked["messages"][0]["content"] == f"Question : {question}"
+    assert "sk-oubliee" not in json.dumps(asked["headers"])
 
 
 def test_a_web_page_cannot_spend_money(api: TestClient, coach: Any, hand_id: int) -> None:
@@ -313,7 +381,7 @@ def test_analysis_takes_every_number_from_the_journal(
     assert shown[2]["equity_gap"] == pytest.approx(equities[1] - odds[1], abs=0.01)
     assert body["unverified_numbers"] == []
     assert len(fake.requests) == 2
-    assert fake.requests[0]["output_config"]["format"]["schema"] == SCHEMA
+    assert fake.requests[0]["tools"][ANSWER_TOOL]["input_schema"] == SCHEMA
 
 
 def test_the_end_of_the_hand_is_hidden(
@@ -355,7 +423,7 @@ def test_wrong_answers_are_sent_back(api: TestClient, coach: Any, hand_id: int, 
 
     body = analyse(api, hand_id).json()
     assert body["summary"] == "Main bien jouée."
-    correction = fake.requests[-1]["messages"][-1]["content"]
+    correction = fake.requests[-1]["messages"][-1]["content"][-1]["text"]
     for expected in (
         "Décision 1 : aucun outil n'a renvoyé de référence",
         "Décision 2 : face à une mise, la range adverse est obligatoire",
@@ -432,8 +500,3 @@ def test_nothing_while_the_hero_is_playing(
     for response in refusals:
         assert response.status_code == 409 and "après la session" in response.json()["detail"]
     assert fake.requests == []
-
-
-def test_the_key_never_shows_up() -> None:
-    client = anthropic.Anthropic(api_key="secret-key")
-    assert "secret-key" not in repr(client) and "secret-key" not in repr(get_settings())

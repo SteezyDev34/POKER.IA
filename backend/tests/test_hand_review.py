@@ -26,7 +26,7 @@ from tests.winamax_hands import SHOWDOWN, WALK, make_hand
 def coach(api: TestClient, db: Session) -> Iterator[Any]:
     def plug(*replies: Any) -> FakeClaude:
         fake = FakeClaude(*replies)
-        app.dependency_overrides[client_factory] = lambda: lambda: fake.client
+        app.dependency_overrides[client_factory] = lambda: lambda _: fake.client
         app.dependency_overrides[session_factory] = lambda: lambda: nullcontext(db)
         return fake
 
@@ -218,12 +218,10 @@ def test_questions_keep_the_context_of_the_hand(
     # La cote vient de l'analyse affichée ; 12 bb ne vient de nulle part.
     assert second["unverified_numbers"] == ["12"]
 
-    opening, reply, question = fake.requests[-1]["messages"]
-    assert [opening["role"], reply["role"], question["role"]] == ["user", "assistant", "user"]
-    assert "Bien joué au flop." in opening["content"]
-    assert opening["content"].endswith("Question : Et contre KK ?")
-    assert reply["content"] == "Contre KK, tu as 30 %."
-    assert question["content"] == "Le call au flop était bon ?"
+    [asked] = fake.requests[-1]["messages"]
+    for expected in ("Bien joué au flop.", "Et contre KK ?", "Contre KK, tu as 30 %."):
+        assert expected in asked["content"]
+    assert asked["content"].endswith("Question : Le call au flop était bon ?")
     # La fin du coup reste cachée.
     sent = json.dumps(fake.requests[-1]["messages"])
     assert "Qs Qh" not in sent and "result_bb" not in sent
@@ -236,8 +234,8 @@ def test_questions_keep_the_context_of_the_hand(
 def test_a_failed_question_is_not_remembered(
     api: TestClient, coach: Any, hand_ids: list[int]
 ) -> None:
-    fake = coach("refusal", [text("Voilà.")])
+    fake = coach("refusal", "refusal", [text("Voilà.")])
     body = {"question": "Première ?", "hand_id": hand_ids[1]}
     assert api.post("/coach/questions", json=body).status_code == 502
     assert api.post("/coach/questions", json=body | {"question": "Seconde ?"}).status_code == 200
-    assert len(fake.requests[-1]["messages"]) == 1
+    assert "Première ?" not in json.dumps(fake.requests[-1]["messages"], ensure_ascii=False)

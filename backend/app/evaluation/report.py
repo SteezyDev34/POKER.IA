@@ -65,7 +65,7 @@ def progress(result: Result) -> str:
 
 
 def cost(value: Decimal | None) -> str:
-    return "coût inconnu" if value is None else f"{value:.2f} $".replace(".", ",")
+    return "inconnue" if value is None else f"{value:.2f} $".replace(".", ",")
 
 
 class Score:
@@ -109,11 +109,11 @@ class Score:
             self._check("Prudence si l'adversaire est peu connu", lambda grade: grade.cautious),
             self._check("Absence de range signalée", lambda grade: grade.admits_no_range),
             f"Analyses ratées : {failed}",
-            f"Coût estimé : {cost(self.cost)}",
+            f"Consommation, au tarif de l'API : {cost(self.cost)}",
         ]
         if self.unavailable:
             lines.append(
-                f"Essais sans réponse de l'API : {len(self.unavailable)}. "
+                f"Essais sans réponse de l'IA : {len(self.unavailable)}. "
                 f"{self.unavailable[-1].error}"
             )
         if not self.complete:

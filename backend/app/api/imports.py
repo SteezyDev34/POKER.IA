@@ -5,7 +5,9 @@ from typing import Self
 from fastapi import APIRouter, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
+from app.coach.claude_code import connection_problem, get_provider, set_provider
 from app.config import get_settings
+from app.db.models import CoachProvider
 from app.db.session import SessionDep
 from app.imports.folder import (
     FolderError,
@@ -78,7 +80,9 @@ class SettingsResponse(BaseModel):
     message: str
     # Emplacements connus qui existent sur cet ordinateur, à proposer sans les imposer.
     suggestions: list[str]
-    # Une clé API est-elle renseignée ? Sans elle, seul le coach ne répond pas.
+    coach_provider: CoachProvider
+    # Ce qui empêche le coach de répondre. Tout le reste fonctionne quand même.
+    coach_problem: str | None
     coach_ready: bool
 
 
@@ -86,6 +90,10 @@ class SettingsUpdate(BaseModel):
     history_folder: str = Field(
         min_length=1, max_length=4096, examples=["~/Documents/winamax/accounts/COMPTE/history"]
     )
+
+
+class CoachSettingsUpdate(BaseModel):
+    provider: CoachProvider
 
 
 class FolderCheck(BaseModel):
@@ -134,12 +142,16 @@ def read_settings(db: SessionDep) -> SettingsResponse:
             ok = True
         except FolderError as error:
             message = str(error)
+    provider = get_provider(db)
+    problem = connection_problem(provider)
     return SettingsResponse(
         history_folder=folder,
         folder_ok=ok,
         message=message,
         suggestions=suggest_folders(),
-        coach_ready=bool(get_settings().anthropic_api_key.get_secret_value()),
+        coach_provider=provider,
+        coach_problem=problem,
+        coach_ready=problem is None,
     )
 
 
@@ -168,4 +180,11 @@ def update_settings(db: SessionDep, update: SettingsUpdate) -> SettingsResponse:
         set_history_folder(db, update.history_folder)
     except FolderError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
+    return read_settings(db)
+
+
+@router.put("/settings/coach", tags=["réglages"])
+def update_coach(db: SessionDep, update: CoachSettingsUpdate) -> SettingsResponse:
+    """Choisit l'IA du coach : l'abonnement, par Claude Code, ou l'API Claude, avec une clé."""
+    set_provider(db, update.provider)
     return read_settings(db)

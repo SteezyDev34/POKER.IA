@@ -8,7 +8,6 @@ from decimal import Decimal
 from pathlib import Path
 from threading import Event, Lock
 
-import anthropic
 from alembic import command
 from alembic.config import Config
 from pydantic import BaseModel
@@ -16,6 +15,7 @@ from sqlalchemy import Connection, Engine, create_engine, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.coach.claude_code import ClaudeCode
 from app.coach.errors import CoachError, CoachUnavailable
 from app.coach.review import HandAnalysis, analyse_hand
 from app.config import get_settings
@@ -25,7 +25,7 @@ from app.evaluation.grading import Grade, grade
 from app.evaluation.hands import Case, add_case, add_history
 
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
-# Nombre d'échecs de l'API (clé refusée, crédit épuisé, réseau…) à partir duquel on s'arrête.
+# Nombre d'échecs de l'IA (limite du forfait, réseau…) à partir duquel on s'arrête.
 MAX_UNAVAILABLE = 3
 
 
@@ -43,7 +43,7 @@ class Result(BaseModel):
     error: str | None = None
     # L'IA n'a pas pu répondre : l'essai ne dit rien de la qualité du coach.
     unavailable: bool = False
-    # Coût estimé en dollars, même si l'essai a échoué. None : prix du modèle inconnu.
+    # En dollars au tarif de l'API, même si l'essai a échoué. None : prix du modèle inconnu.
     cost_usd: Decimal | None = Decimal(0)
 
 
@@ -60,7 +60,7 @@ def evaluation_database() -> Iterator[Engine]:
             try:
                 connection.execute(drop)
             except OperationalError as error:
-                # Sans FORCE : ne pas couper une évaluation en cours, déjà payée.
+                # Sans FORCE : ne pas couper une évaluation en cours.
                 raise DatabaseBusy("Une évaluation est déjà en cours.") from error
             connection.execute(text(f'CREATE DATABASE "{name}"'))
         _use_database(name)
@@ -87,7 +87,7 @@ def _use_database(name: str | None) -> None:
 
 
 def evaluate(
-    client: anthropic.Anthropic,
+    client: ClaudeCode,
     engine: Engine,
     cases: list[Case],
     attempts: int,
@@ -130,13 +130,11 @@ def evaluate(
                 if (result := job.result()) is not None:
                     yield result
         finally:
-            # Ctrl+C ou erreur : ne plus rien lancer de payant.
+            # Ctrl+C ou erreur : ne plus rien lancer.
             stop.set()
 
 
-def run_case(
-    client: anthropic.Anthropic, connection: Connection, case: Case, attempt: int
-) -> Result:
+def run_case(client: ClaudeCode, connection: Connection, case: Case, attempt: int) -> Result:
     """Un essai, dans une transaction annulée à la fin : il ne voit pas les autres mains de test."""
     transaction = connection.begin()
     try:

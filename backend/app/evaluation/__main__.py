@@ -7,16 +7,23 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
-from app.coach.agent import get_client
+from app.coach.claude_code import get_client
 from app.coach.errors import CoachUnavailable
 from app.coach.pricing import PRICES
 from app.config import get_settings
+from app.db.models import CoachProvider
+from app.db.session import get_engine
 from app.evaluation.hands import load_cases
 from app.evaluation.report import Score, cost, describe_case, progress
 from app.evaluation.runner import DatabaseBusy, Result, evaluate, evaluation_database
 
 # Dossier jamais envoyé sur GitHub.
+BILLING = {
+    CoachProvider.CLAUDE_CODE: "compté dans les limites de l'abonnement",
+    CoachProvider.API: "facturé sur la clé API",
+}
 REPORTS = Path(__file__).resolve().parents[3] / "data" / "evaluations"
 
 
@@ -41,9 +48,9 @@ def main() -> int:
     cases = {case.id: case for case in load_cases()}
     parser = argparse.ArgumentParser(
         prog="python -m app.evaluation",
-        description="Évalue les conseils du coach sur des mains de test. Payant, sauf --lister.",
+        description="Évalue le coach sur des mains de test. Consomme l'abonnement ou la clé API.",
     )
-    parser.add_argument("--lister", action="store_true", help="affiche les mains, sans rien payer")
+    parser.add_argument("--lister", action="store_true", help="affiche les mains, sans l'IA")
     parser.add_argument(
         "--mains", nargs="+", choices=cases, metavar="ID", help="seulement ces mains"
     )
@@ -54,7 +61,7 @@ def main() -> int:
         type=dollars,
         default=Decimal(10),
         metavar="DOLLARS",
-        help="ne lance plus rien une fois ce coût estimé atteint (10)",
+        help="ne lance plus rien une fois cette consommation atteinte, au tarif de l'API (10)",
     )
     args = parser.parse_args()
     chosen = [cases[name] for name in dict.fromkeys(args.mains or cases)]
@@ -67,16 +74,20 @@ def main() -> int:
         print(f"Prix de {model} inconnu : le budget ne peut pas être surveillé.", file=sys.stderr)
         return 2
     try:
-        client = get_client()
+        with Session(get_engine()) as db:
+            client = get_client(db)
     except CoachUnavailable as error:
         print(error, file=sys.stderr)
+        return 2
+    except OperationalError as error:
+        print(f"Base injoignable. Est-elle lancée ? {error.orig}", file=sys.stderr)
         return 2
 
     REPORTS.mkdir(parents=True, exist_ok=True)
     path = REPORTS / f"{datetime.now():%Y-%m-%d_%H-%M-%S}.jsonl"
     print(
-        f"{len(chosen)} main(s), {args.essais} essai(s) chacune, modèle {model}, arrêt à "
-        f"{cost(args.budget)}.",
+        f"{len(chosen)} main(s), {args.essais} essai(s) chacune, modèle {model}, arrêt après "
+        f"l'équivalent de {cost(args.budget)} au tarif de l'API ({BILLING[client.provider]}).",
         flush=True,
     )
     results: list[Result] = []
@@ -86,7 +97,7 @@ def main() -> int:
                 client, engine, chosen, args.essais, args.paralleles, args.budget
             ):
                 results.append(result)
-                # Tout de suite : un essai payé reste lisible même si la suite échoue.
+                # Tout de suite : un essai fini reste lisible même si la suite échoue.
                 report.write(result.model_dump_json() + "\n")
                 report.flush()
                 print(

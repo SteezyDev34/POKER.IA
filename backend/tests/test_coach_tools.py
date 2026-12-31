@@ -81,7 +81,7 @@ def test_definitions_follow_the_strict_schema_rules() -> None:
                 check(value)
 
     for tool in definitions:
-        assert tool["strict"] and tool["description"]
+        assert tool["description"]
         check(tool["input_schema"])
 
 

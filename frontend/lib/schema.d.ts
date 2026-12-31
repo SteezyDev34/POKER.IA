@@ -108,6 +108,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/coach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Coach
+         * @description Choisit l'IA du coach : l'abonnement, par Claude Code, ou l'API Claude, avec une clé.
+         */
+        put: operations["update_coach_settings_coach_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hands": {
         parameters: {
             query?: never;
@@ -217,13 +237,13 @@ export interface paths {
         };
         /**
          * Read Analysis
-         * @description Dernière analyse enregistrée de la main. Gratuit.
+         * @description Dernière analyse enregistrée de la main. Sans appeler l'IA.
          */
         get: operations["read_analysis_hands__hand_id__analysis_get"];
         put?: never;
         /**
          * Create Analysis
-         * @description Analyse une main terminée. Payant, sauf si la même analyse est déjà enregistrée.
+         * @description Analyse une main terminée, ou relit la même analyse si elle est déjà enregistrée.
          */
         post: operations["create_analysis_hands__hand_id__analysis_post"];
         delete?: never;
@@ -243,7 +263,7 @@ export interface paths {
         put?: never;
         /**
          * Follow Analysis
-         * @description Même analyse, avec l'avancement au fur et à mesure. Payant dans les mêmes conditions.
+         * @description Même analyse, avec l'avancement au fur et à mesure.
          */
         post: operations["follow_analysis_hands__hand_id__analysis_stream_post"];
         delete?: never;
@@ -261,7 +281,7 @@ export interface paths {
         };
         /**
          * Read Coach State
-         * @description Décisions du héros, dernière analyse et questions déjà posées sur la main. Gratuit.
+         * @description Décisions du héros, dernière analyse et questions déjà posées, sans appeler l'IA.
          */
         get: operations["read_coach_state_hands__hand_id__coach_get"];
         put?: never;
@@ -283,7 +303,7 @@ export interface paths {
         put?: never;
         /**
          * Ask Question
-         * @description Pose une question au coach. Payant.
+         * @description Pose une question au coach. Consomme l'abonnement ou la clé API.
          */
         post: operations["ask_question_coach_questions_post"];
         delete?: never;
@@ -303,7 +323,7 @@ export interface paths {
         put?: never;
         /**
          * Follow Question
-         * @description Même question, avec la réponse au fur et à mesure. Payant.
+         * @description Même question, avec la réponse au fur et à mesure.
          */
         post: operations["follow_question_coach_questions_stream_post"];
         delete?: never;
@@ -321,7 +341,7 @@ export interface paths {
         };
         /**
          * Read Run
-         * @description Journal d'une demande : appels au modèle et aux outils, durées, tokens et coût estimé.
+         * @description Journal d'une demande : appels au modèle et aux outils, durées et consommation.
          */
         get: operations["read_run_coach_runs__run_id__get"];
         put?: never;
@@ -366,8 +386,18 @@ export interface components {
         /** CoachEvent */
         CoachEvent: components["schemas"]["StepEvent"] | components["schemas"]["TextEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["PingEvent"];
         /**
+         * CoachProvider
+         * @description Ce qui paie les réponses du coach.
+         * @enum {string}
+         */
+        CoachProvider: "claude_code" | "api";
+        /** CoachSettingsUpdate */
+        CoachSettingsUpdate: {
+            provider: components["schemas"]["CoachProvider"];
+        };
+        /**
          * CoachState
-         * @description Tout ce qui est enregistré sur une main. Le lire ne coûte rien.
+         * @description Tout ce qui est enregistré sur une main. Le lire n'appelle pas l'IA.
          */
         CoachState: {
             /** Decisions */
@@ -1003,6 +1033,9 @@ export interface components {
             message: string;
             /** Suggestions */
             suggestions: string[];
+            coach_provider: components["schemas"]["CoachProvider"];
+            /** Coach Problem */
+            coach_problem: string | null;
             /** Coach Ready */
             coach_ready: boolean;
         };
@@ -1335,6 +1368,39 @@ export interface operations {
             };
         };
     };
+    update_coach_settings_coach_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoachSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_hands_hands_get: {
         parameters: {
             query?: {
@@ -1608,7 +1674,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Demande refusée, sans appel payant */
+            /** @description Demande refusée, sans appeler l'IA */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1631,7 +1697,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description IA indisponible ou clé absente */
+            /** @description IA indisponible ou compte non connecté */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1742,7 +1808,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Demande refusée, sans appel payant */
+            /** @description Demande refusée, sans appeler l'IA */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1765,7 +1831,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description IA indisponible ou clé absente */
+            /** @description IA indisponible ou compte non connecté */
             503: {
                 headers: {
                     [name: string]: unknown;
