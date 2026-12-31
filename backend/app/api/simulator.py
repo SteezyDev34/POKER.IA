@@ -33,21 +33,30 @@ REFUSED = {status.HTTP_409_CONFLICT: {"description": "Action impossible"}}
 MISSING = "Simulation introuvable."
 
 
+# Flop, turn et river dans l'ordre. Une carte vide, ou absente, est tirée au hasard.
+BoardChoice = Annotated[
+    list[Annotated[str, Field(max_length=5)] | None] | None, Field(max_length=5)
+]
+
+
 class SimulationRequest(BaseModel):
     mode: SimulationMode
     # Pour `replay` : nombre d'actions du vrai coup à garder, blindes comprises.
     actions: int = Field(0, ge=0, le=10_000)
-    # Pour `deal` : tes deux cartes, par exemple « Ah Kd ». Vide : au hasard.
+    # Pour `deal` : tes deux cartes, par exemple « Ah Kd ». Ce qui manque est tiré au hasard.
     cards: str | None = Field(None, max_length=10)
     # Pour `deal` : siège du joueur au bouton. Vide : comme dans la vraie main.
     button_seat: int | None = None
+    # Pour `deal`.
+    board: BoardChoice = None
 
 
 class DealRequest(BaseModel):
-    # Tes deux cartes. Vide : au hasard.
+    # Tes cartes. Ce qui manque est tiré au hasard.
     cards: str | None = Field(None, max_length=10)
     # Siège du joueur au bouton. Vide : le suivant.
     button_seat: int | None = None
+    board: BoardChoice = None
 
 
 class PlayRequest(BaseModel):
@@ -86,7 +95,13 @@ def create(db: SessionDep, hand_id: Id, request: SimulationRequest) -> Simulatio
     """Amène les joueurs d'une main dans le simulateur : le vrai coup, ou une nouvelle donne."""
     try:
         simulation = create_simulation(
-            db, hand_id, request.mode, request.actions, request.cards, request.button_seat
+            db,
+            hand_id,
+            request.mode,
+            request.actions,
+            request.cards,
+            request.button_seat,
+            request.board,
         )
     except IllegalAction as error:
         db.rollback()
@@ -139,7 +154,7 @@ def deal_next(db: SessionDep, simulation_id: Id, request: DealRequest) -> Simula
     """Nouvelle donne avec les mêmes joueurs, et tes cartes si tu les choisis."""
     simulation = _find(db, simulation_id)
     try:
-        dealt = next_deal(db, simulation, request.cards, request.button_seat)
+        dealt = next_deal(db, simulation, request.cards, request.button_seat, request.board)
         return describe_simulation(db, dealt)
     except IllegalAction as error:
         raise _refused(error) from error

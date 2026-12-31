@@ -279,9 +279,45 @@ def test_hero_chooses_the_starting_cards(api: TestClient, db: Session) -> None:
             cards += player["cards"].split()
         assert len(set(cards)) == 17
 
-    for wrong in ("As", "As As", "As Ks Qs", "Zz Ks", ""):
+    for wrong in ("As As", "As Ks Qs", "Zz Ks", ""):
         assert api.post(url, json={"mode": "deal", "cards": wrong}).status_code == 409
     assert api.post(url, json={"mode": "replay", "cards": "As Ks"}).status_code == 409
+
+
+def test_board_is_chosen_before_the_deal(api: TestClient, db: Session, coach: Any) -> None:
+    hand_id = add_hand(api, db, make_hand(SHOWDOWN))
+    url = f"/hands/{hand_id}/simulations"
+    body = {"mode": "deal", "cards": "As", "board": ["Ks", "9c", "4h", None, "2d"]}
+    state = api.post(url, json=body).json()
+    assert hero(state)["cards"].startswith("As ") and state["board"] == ""
+    saved = db.scalars(select(Simulation)).one()
+    cards = saved.board.split()
+    assert cards[:3] == ["Ks", "9c", "4h"] and cards[4] == "2d"
+    for player in saved.players:
+        cards += player["cards"].split()
+    assert len(set(cards)) == 17
+
+    # Le coach ne voit que les streets déjà distribuées.
+    fake = coach(answer(proposal(None)))
+    while not state["turn"]["is_hero"]:
+        state = act(api, state, "call")
+    api.post(f"/simulations/{state['id']}/coach", json={})
+    sent = fake.requests[0]["messages"][0]["content"]
+    assert "As " in sent
+    assert not any(card in sent for card in ("Ks", "9c", "4h", "2d"))
+
+    while state["street"] != "turn":
+        state = act(api, state, "check" if state["turn"]["can_check"] else "call")
+    assert state["board"].split()[:3] == ["Ks", "9c", "4h"] and "2d" not in state["board"]
+
+    following = f"/simulations/{state['id']}/next"
+    assert api.post(following, json={"board": [None, None, None, "Qh"]}).status_code == 200
+    boards = db.scalars(select(Simulation.board).order_by(Simulation.id)).all()
+    assert boards[-1].split()[3] == "Qh"
+    for wrong in (["Ks", "Ks"], ["As"], ["Ks 9c"], [""], ["Zz"]):
+        refused = api.post(url, json={"mode": "deal", "cards": "As", "board": wrong})
+        assert refused.status_code == 409, wrong
+    assert api.post(url, json={"mode": "replay", "board": ["Ks"]}).status_code == 409
 
 
 def test_rewind_brings_back_the_same_cards(api: TestClient, db: Session) -> None:

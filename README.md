@@ -70,7 +70,7 @@ Fermer la page pendant une analyse ne l'annule pas : elle se termine et s'affich
 Une simulation part toujours d'une main importée : ses joueurs passent à la table avec leurs sièges, leurs stacks et leurs profils.
 
 - **Simuler à partir d'ici** (ou « Rejouer ce coup ») reprend le vrai coup au moment affiché. Tes cartes, le board et les cartes montrées à l'abattage restent ceux de la vraie main ; le reste est tiré au hasard.
-- **Nouvelle donne avec ces joueurs** distribue de nouvelles cartes : les tiennes sont celles que tu choisis, ou au hasard, et tu désignes le joueur au bouton : les blindes et les positions en découlent. « Choisir ma main » fait la même chose depuis la table. « Donne suivante » avance le bouton d'un siège et rend à chacun son stack de départ.
+- **Nouvelle donne avec ces joueurs** distribue de nouvelles cartes : avant de la lancer, tu choisis tes cartes, le flop, la turn et la river ; une case vide est tirée au hasard. Tu désignes aussi le joueur au bouton : les blindes et les positions en découlent. « Choisir les cartes » fait la même chose depuis la table. « Donne suivante » avance le bouton d'un siège et rend à chacun son stack de départ.
 
 Tu valides l'action de chaque joueur, adversaires compris. L'application ne propose que ce que les règles permettent et calcule le pot, les tapis et les pots annexes, sans rake. « Annuler la dernière action » permet d'essayer autre chose : les cartes à venir ne changent pas.
 
@@ -78,7 +78,7 @@ Le bouton « bb / € » en haut de la table affiche tous les montants en big bl
 
 À ton tour, « Quelles sont mes possibilités ? » demande au coach de comparer de deux à quatre actions, d'après celles déjà validées et les profils tels qu'ils étaient avant la main d'origine. Sous le conseil, « Demander au coach » permet de poser des questions sur la décision en cours : le coach connaît le coup, son conseil et les échanges précédents. Chaque demande ou question consomme l'abonnement ; un conseil déjà donné se relit gratuitement, même après un retour en arrière. Le coach ne connaît ni les cartes adverses, ni la suite du vrai coup.
 
-Le board et les cartes adverses ne peuvent pas être choisis, pour que l'outil ne serve pas pendant une partie. Les simulations n'entrent dans aucune stat. Les consignes propres au simulateur sont dans `backend/app/coach/simulation.md`.
+Le board se choisit seulement avant la donne, et les cartes adverses ne se choisissent pas, pour que l'outil ne serve pas pendant une partie. Le coach ne voit que les cartes déjà distribuées. Les simulations n'entrent dans aucune stat. Les consignes propres au simulateur sont dans `backend/app/coach/simulation.md`.
 
 ## Utiliser l'API
 
