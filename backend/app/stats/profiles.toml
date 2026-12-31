@@ -38,6 +38,80 @@ min_usual_chances = 50
 max_luck = 0.5
 min_gap = 5
 
+# Adversaire moyen : tous les adversaires confondus, comparés aux repères du cash game à 6 joueurs.
+#   regular_hands : mains à partir desquelles un joueur entre dans la liste des habitués.
+#   min_players : joueurs différents, et min_population occasions, pour parler d'une tendance.
+# Une tendance n'est signalée que si toute la fourchette à 95 % sort des repères (min, max).
+# Les repères sont aussi écrits dans le lexique (frontend/lib/glossary.ts) : changer les deux.
+#   above et below : ce que veut dire un écart au-dessus ou au-dessous, et comment en profiter.
+[opponents]
+regular_hands = 100
+min_players = 10
+
+[opponents.stats.vpip]
+min = 20
+max = 28
+above.meaning = "Ils jouent trop de mains."
+above.advice = "Mise plus cher tes bonnes mains : ils ont souvent plus faible et paient quand même."
+below.meaning = "Ils jouent peu de mains."
+below.advice = "Relance plus souvent pour voler leurs blindes, et méfie-toi quand ils entrent dans le coup."
+
+[opponents.stats.pfr]
+min = 17
+max = 24
+above.meaning = "Ils relancent beaucoup avant le flop."
+above.advice = "Surrelance plus de bonnes mains, et évite de payer avec des mains moyennes."
+below.meaning = "Ils relancent peu avant le flop."
+below.advice = "Prends leurs relances au sérieux : couche tes mains moyennes."
+
+[opponents.stats.three_bet]
+min = 6
+max = 10
+above.meaning = "Ils surrelancent souvent."
+above.advice = "Relance un peu moins de mains faibles, et couche-toi moins vite face à une surrelance."
+below.meaning = "Ils surrelancent rarement."
+below.advice = "Couche-toi plus souvent face à leur surrelance : elle annonce une très bonne main."
+
+[opponents.stats.fold_to_three_bet]
+min = 45
+max = 65
+above.meaning = "Ils se couchent trop face à une surrelance."
+above.advice = "Surrelance plus souvent, y compris avec quelques mains moyennes."
+below.meaning = "Ils se couchent peu face à une surrelance."
+below.advice = "Surrelance surtout tes très bonnes mains, et plus cher : ils paieront."
+
+[opponents.stats.c_bet]
+min = 55
+max = 70
+above.meaning = "Ils misent presque toujours au flop après avoir relancé."
+above.advice = "Ne te couche pas trop vite au flop : leur mise ne prouve pas une bonne main."
+below.meaning = "Ils ne misent pas souvent au flop après avoir relancé."
+below.advice = "Respecte leur mise au flop. S'ils checkent, tente plus souvent de prendre le pot."
+
+[opponents.stats.fold_to_c_bet]
+min = 40
+max = 60
+above.meaning = "Ils se couchent trop face à une c-bet."
+above.advice = "Mise souvent au flop après avoir relancé, même quand le flop ne t'a pas aidé."
+below.meaning = "Ils se couchent peu face à une c-bet."
+below.advice = "Bluffe moins au flop, et mise plus cher quand tu as une bonne main."
+
+[opponents.stats.aggression]
+min = 2
+max = 3.5
+above.meaning = "Ils misent et relancent beaucoup après le flop."
+above.advice = "Laisse-les miser, et paie un peu plus souvent avec tes mains correctes."
+below.meaning = "Ils paient plus qu'ils ne misent après le flop."
+below.advice = "Méfie-toi de leurs grosses mises : elles annoncent presque toujours une vraie main."
+
+[opponents.stats.wtsd]
+min = 25
+max = 30
+above.meaning = "Ils vont trop souvent jusqu'à l'abattage."
+above.advice = "Évite les gros bluffs à la river, et mise tes bonnes mains jusqu'au bout."
+below.meaning = "Ils abandonnent souvent avant l'abattage."
+below.advice = "Continue plus souvent à miser à la turn et à la river quand ils ont seulement payé."
+
 # Règles, essayées dans l'ordre : la première qui convient donne le profil.
 #   description : le style, montré dans le tableau de bord. advice : comment jouer contre lui.
 # Limites en % (sauf aggression, qui est un rapport) :

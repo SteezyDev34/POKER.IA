@@ -78,16 +78,36 @@ class SessionSettings(_Config):
     min_gap: PositiveFloat
 
 
+class Trend(_Config):
+    # Ce que veut dire l'écart, puis comment en profiter.
+    meaning: str
+    advice: str
+
+
+class Benchmark(_Config):
+    min: PositiveFloat
+    max: PositiveFloat
+    above: Trend
+    below: Trend
+
+
+class OpponentSettings(_Config):
+    regular_hands: PositiveInt
+    min_players: PositiveInt
+    stats: dict[Stat, Benchmark]
+
+
 class ProfileConfig(_Config):
     min_hands: PositiveInt
     min_population: PositiveInt
     session: SessionSettings
+    opponents: OpponentSettings
     stats: dict[Stat, StatSettings]
     profiles: list[ProfileRule]
 
     @model_validator(mode="after")
     def _all_stats(self) -> Self:
-        if missing := set(Stat) - set(self.stats):
+        if missing := set(Stat) - (set(self.stats) & set(self.opponents.stats)):
             raise ValueError(f"réglages manquants : {', '.join(sorted(missing))}")
         return self
 

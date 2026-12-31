@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/opponents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Opponents
+         * @description Tendances de tous les adversaires réunis, et profils de ceux souvent croisés.
+         */
+        get: operations["read_opponents_opponents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/players/{player_id}/profile": {
         parameters: {
             query?: never;
@@ -417,6 +437,18 @@ export interface components {
             answer: string;
             /** Unverified Numbers */
             unverified_numbers: string[];
+        };
+        /**
+         * AverageOpponent
+         * @description Tous les adversaires réunis, comme s'ils n'étaient qu'un seul joueur.
+         */
+        AverageOpponent: {
+            /** Hands */
+            hands: number;
+            /** Players */
+            players: number;
+            /** Stats */
+            stats: components["schemas"]["OpponentStat"][];
         };
         /** Body_import_uploads_imports_post */
         Body_import_uploads_imports_post: {
@@ -873,6 +905,12 @@ export interface components {
             gaps: string[];
         };
         /**
+         * Level
+         * @description Place de la moyenne des adversaires par rapport aux repères.
+         * @enum {string}
+         */
+        Level: "above" | "below" | "normal" | "unclear" | "too_few";
+        /**
          * Method
          * @enum {string}
          */
@@ -899,6 +937,42 @@ export interface components {
             position: string;
             /** Stack Left Bb */
             stack_left_bb: number;
+        };
+        /**
+         * OpponentStat
+         * @description Valeurs en %, sauf pour l'agressivité, qui est un rapport.
+         */
+        OpponentStat: {
+            stat: components["schemas"]["Stat"];
+            /** Made */
+            made: number;
+            /** Chances */
+            chances: number;
+            /** Value */
+            value: number | null;
+            /** Low */
+            low: number | null;
+            /** High */
+            high: number | null;
+            /** Usual Min */
+            usual_min: number;
+            /** Usual Max */
+            usual_max: number;
+            level: components["schemas"]["Level"];
+            /** Meaning */
+            meaning: string | null;
+            /** Advice */
+            advice: string | null;
+        };
+        /** OpponentsReport */
+        OpponentsReport: {
+            average: components["schemas"]["AverageOpponent"];
+            /** Regulars */
+            regulars: components["schemas"]["PlayerProfile"][];
+            /** Regular Hands */
+            regular_hands: number;
+            /** Most Seen Hands */
+            most_seen_hands: number;
         };
         /**
          * PingEvent
@@ -1669,6 +1743,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_opponents_opponents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpponentsReport"];
                 };
             };
         };
