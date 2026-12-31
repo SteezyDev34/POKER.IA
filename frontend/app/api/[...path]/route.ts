@@ -2,9 +2,16 @@
 
 const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 
+/** Le navigateur n'envoie pas « sec-fetch-site » à http://poker-ia.local : comparer aussi l'origine. */
+function fromAnotherSite(headers: Headers) {
+  if (headers.get("sec-fetch-site") === "cross-site") return true;
+  const origin = headers.get("origin");
+  return origin !== null && origin.replace(/^https?:\/\//, "") !== headers.get("host");
+}
+
 async function forward(request: Request, { params }: RouteContext<"/api/[...path]">) {
   // Un autre site ouvert dans le navigateur ne doit rien pouvoir déclencher ici.
-  if (request.headers.get("sec-fetch-site") === "cross-site") {
+  if (fromAnotherSite(request.headers)) {
     return Response.json({ detail: "Demande refusée." }, { status: 403 });
   }
   const { path } = await params;

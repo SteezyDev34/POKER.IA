@@ -36,5 +36,14 @@ services:
       db:
         condition: service_healthy
 
+  # Donne à l'interface, lancée sur le Mac, l'adresse http://poker-ia.local (OrbStack seulement).
+  # Démarré par lancer.sh ; aucun port n'est ouvert sur la machine.
+  adresse:
+    image: caddy:2-alpine
+    profiles: [adresse]
+    command: caddy reverse-proxy --from :80 --to host.docker.internal:3000
+    labels:
+      dev.orbstack.domains: poker-ia.local
+
 volumes:
   db_data:
