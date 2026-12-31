@@ -12,6 +12,7 @@ import {
 import { Cards } from "./cards";
 import { Result } from "./home";
 import { Notice } from "./notice";
+import { TermHelp } from "./term-help";
 
 interface Props {
   hand: Hand;
@@ -101,7 +102,7 @@ function Profile({ player, allHands }: { player: TablePlayer; allHands: boolean 
             return (
               <tr key={stat} className={gap && "gap"}>
                 <th scope="row">
-                  {name} <small>{meaning}</small>
+                  {name} <TermHelp term={stat} /> <small>{meaning}</small>
                 </th>
                 <StatCell stat={stat} value={general.stats[stat]} />
                 <StatCell

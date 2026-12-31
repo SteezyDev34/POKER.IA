@@ -57,6 +57,7 @@ L'API et l'interface n'ont pas de mot de passe : ne pas les rendre accessibles d
 5. **Regarder un joueur.** Cliquer sur son siège : profil général, session en cours, écarts notables et mains précédentes. Par défaut, seules les mains jouées avant celle-ci comptent, comme pour le coach.
 6. **Poser une question au coach.** Il connaît la main ouverte, son analyse et les dix derniers échanges à son sujet.
 7. **Voir les mains à jouer.** « Ranges » affiche la grille des 169 mains de départ pour chaque position, en cash game à 6 joueurs avec 100 bb.
+8. **Comprendre un terme.** Le « ? » à côté d'une stat donne sa définition ; « Plus d'infos » ouvre le « Lexique », qui explique aussi à quoi sert de l'analyser. Les textes sont dans `frontend/lib/glossary.ts`, à revoir si le calcul d'une stat ou `profiles.toml` change.
 
 Ces ranges sont provisoires et viennent de [PokerSkill](https://www.pokerskill.com/charts/opening-ranges/). Pour les remplacer, modifier `backend/app/ranges/ranges.json` : l'API refuse une range dont le pourcentage de mains ne correspond pas à `percent`. Le coach ne s'en sert pas encore.
 

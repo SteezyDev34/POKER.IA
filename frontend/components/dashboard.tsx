@@ -1,6 +1,8 @@
 import type { Dashboard as DashboardData, ProfileStat, Stat, StyleRule } from "@/lib/api";
 import { count, describeLimits, money, percent, STATS, statSample, statValue, winrate } from "@/lib/format";
+import { styleTerm } from "@/lib/glossary";
 import { Result } from "./home";
+import { TermHelp } from "./term-help";
 
 interface Props {
   data: DashboardData;
@@ -22,7 +24,9 @@ export function Dashboard({ data, scope }: Props) {
         <div className="stack">
           <dl className="kpis main-kpis">
             <div>
-              <dt>Résultat</dt>
+              <dt>
+                Résultat <TermHelp term="result" />
+              </dt>
               <dd>
                 <Result value={data.result_bb} />
               </dd>
@@ -31,15 +35,25 @@ export function Dashboard({ data, scope }: Props) {
               </dd>
             </div>
             <div>
-              <dt>Gain pour 100 mains</dt>
+              <dt>
+                Gain pour 100 mains <TermHelp term="winrate" />
+              </dt>
               <dd className={uncertain ? "weak" : undefined}>{winrate(bb_per_100)}</dd>
               <dd className="detail">
-                {bb_per_100_margin !== null && `à ${winrate(bb_per_100_margin, false)} près`}
-                {uncertain && (bb_per_100_margin === null ? "une seule main" : " : trop tôt pour conclure")}
+                {bb_per_100_margin === null ? (
+                  "une seule main"
+                ) : (
+                  <>
+                    à {winrate(bb_per_100_margin, false)} près <TermHelp term="margin" />
+                    {uncertain && " : trop tôt pour conclure"}
+                  </>
+                )}
               </dd>
             </div>
             <div>
-              <dt>Mains jouées</dt>
+              <dt>
+                Mains jouées <TermHelp term="sample" />
+              </dt>
               <dd>{count(profile.hands, "main")}</dd>
               <dd className="detail">{count(data.sessions, "session")}</dd>
             </div>
@@ -65,7 +79,10 @@ function Kpi(props: { stat: Stat; name: string; meaning: string; value: ProfileS
   return (
     <div>
       <dt>
-        <b>{name}</b> {meaning}
+        <b>
+          {name} <TermHelp term={stat} />
+        </b>{" "}
+        {meaning}
       </dt>
       <dd className={value.confidence === "faible" ? "weak" : undefined}>
         {statValue(stat, value.raw)}
@@ -82,10 +99,16 @@ function PlayStyle({ data }: { data: DashboardData }) {
   const known = vpip.smoothed !== null && pfr.smoothed !== null;
   return (
     <div className="play-style">
-      <h3>Mon style de jeu</h3>
+      <h3>
+        Mon style de jeu <TermHelp term="play-style" />
+      </h3>
       <p className="style-name">
         <strong>{profile.profile}</strong>
-        {style && <span className="badge">confiance {profile.confidence}</span>}
+        {style && (
+          <span className="badge">
+            confiance {profile.confidence} <TermHelp term="confidence" />
+          </span>
+        )}
       </p>
       <p>{style ? style.description : whyUnknown(profile.hands, min_hands, known)}</p>
       {style && (
@@ -109,7 +132,9 @@ function PlayStyle({ data }: { data: DashboardData }) {
         {known && (
           <tfoot>
             <tr>
-              <th scope="row">Toi, estimé</th>
+              <th scope="row">
+                Toi, estimé <TermHelp term="estimate" />
+              </th>
               <td>{percent(vpip.smoothed!)}</td>
               <td>{percent(pfr.smoothed!)}</td>
             </tr>
@@ -127,11 +152,12 @@ function PlayStyle({ data }: { data: DashboardData }) {
 }
 
 function StyleRow({ style, current }: { style: StyleRule; current: boolean }) {
+  const term = styleTerm(style.name);
   return (
     <tr aria-current={current || undefined}>
       <th scope="row">
         {current && "✓ "}
-        {style.name}
+        {style.name} {term && <TermHelp term={term} />}
       </th>
       <td>{describeLimits(style.rules.vpip)}</td>
       <td>{describeLimits(style.rules.pfr)}</td>
