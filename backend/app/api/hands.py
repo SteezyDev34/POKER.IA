@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.db.session import SessionDep
+from app.hands.dashboard import HeroDashboard, hero_dashboard
 from app.hands.players import TablePlayer, table_players
 from app.hands.queries import HandDetail, HandPage, HandSearch, Result, get_hand, list_hands
 from app.stats.counts import HandFilter
@@ -64,6 +65,12 @@ def read_table_players(
     if players is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
     return players
+
+
+@router.get("/hero/dashboard", tags=["joueurs"])
+def read_hero_dashboard(db: SessionDep, hands: HandFilterDep) -> HeroDashboard | None:
+    """Résultat, stats et style de jeu du héros. Vide s'il n'a joué aucune des mains choisies."""
+    return hero_dashboard(db, hands)
 
 
 @router.get("/players/{player_id}/profile", tags=["joueurs"], responses=NOT_FOUND)

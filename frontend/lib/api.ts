@@ -5,6 +5,7 @@ export type Action = Schemas["HandAction"];
 export type ActionType = Schemas["ActionType"];
 export type CoachEvent = Schemas["CoachEvent"];
 export type CoachState = Schemas["CoachState"];
+export type Dashboard = Schemas["HeroDashboard"];
 export type Decision = Schemas["Decision"];
 export type FolderCheck = Schemas["FolderCheck"];
 export type Hand = Schemas["HandDetail"];
@@ -21,6 +22,8 @@ export type SessionHand = Schemas["SessionHand"];
 export type Settings = Schemas["SettingsResponse"];
 export type Stat = Schemas["Stat"];
 export type Street = Schemas["Street"];
+export type StyleLimits = Schemas["Range"];
+export type StyleRule = Schemas["ProfileRule"];
 export type TablePlayer = Schemas["TablePlayer"];
 export type Verdict = Schemas["Verdict"];
 

@@ -266,6 +266,116 @@ textarea {
   font-size: 0.85rem;
 }
 
+/* Tableau de bord */
+
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 1rem 1.5rem;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.main-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.kpis > div {
+  display: flex;
+  flex-direction: column;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.kpis dt,
+.kpis .detail {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.kpis dt {
+  flex: 1;
+}
+
+.kpis dt b {
+  display: block;
+  color: var(--text);
+}
+
+.kpis dd {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.main-kpis dd:not(.detail) {
+  font-size: 1.7rem;
+}
+
+.kpis .weak {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.play-style {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  padding: 0.9rem 1rem;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.play-style h3 {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.style-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.7rem;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.style-name .badge {
+  background: var(--surface);
+}
+
+.styles {
+  font-size: 0.85rem;
+}
+
+.styles th,
+.styles td {
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+}
+
+.styles thead th {
+  color: var(--muted);
+}
+
+.styles [aria-current] > *,
+.styles tfoot > tr > * {
+  font-weight: 700;
+}
+
+.styles [aria-current] {
+  background: var(--good-soft);
+}
+
 /* Liste des mains */
 
 .filters {
@@ -919,6 +1029,10 @@ th {
 }
 
 @media (max-width: 1000px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .review {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -934,6 +1048,14 @@ th {
 }
 
 @media (max-width: 640px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .main-kpis > :first-child {
+    grid-column: 1 / -1;
+  }
+
   main {
     padding: 0.75rem;
   }

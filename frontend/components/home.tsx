@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { HandPage, Settings } from "@/lib/api";
+import type { Dashboard as DashboardData, HandPage, Settings } from "@/lib/api";
 import { bb, count, formatDate, signedBb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { Cards } from "./cards";
+import { Dashboard } from "./dashboard";
 import { FolderForm } from "./folder-form";
 import { ImportPanel } from "./import-panel";
 import { Notice } from "./notice";
@@ -49,6 +50,24 @@ function HandList({ settings }: { settings: Settings }) {
   query.set("page_size", String(PAGE_SIZE));
   const { data, error, loading, reload } = useApi<HandPage>(`/hands?${query}`);
 
+  // Trier par position ou par résultat fausserait les stats : seuls la période et la session comptent.
+  const played = new URLSearchParams(filters);
+  played.delete("position");
+  played.delete("result");
+  const dashboard = useApi<DashboardData | null>(`/hero/dashboard?${played}`);
+  const scope =
+    (played.size === 0
+      ? "Sur toutes tes mains"
+      : played.has("session_id")
+        ? "Sur la session choisie"
+        : "Sur la période choisie") +
+    (played.size < filters.size ? ", sans tenir compte de la position ni du résultat" : "");
+
+  function reloadAll() {
+    reload();
+    dashboard.reload();
+  }
+
   function change(name: string, value: string) {
     const next = new URLSearchParams(filters);
     if (value) next.set(name, value);
@@ -64,7 +83,9 @@ function HandList({ settings }: { settings: Settings }) {
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
   return (
     <div className="stack">
-      <ImportPanel settings={settings} onImported={reload} />
+      <ImportPanel settings={settings} onImported={reloadAll} />
+      {dashboard.error && <Notice tone="error">{dashboard.error}</Notice>}
+      {dashboard.data && <Dashboard data={dashboard.data} scope={scope} />}
 
       <section className="card">
         <div className="list-header">

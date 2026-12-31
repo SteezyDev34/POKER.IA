@@ -188,6 +188,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/hero/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Hero Dashboard
+         * @description Résultat, stats et style de jeu du héros. Vide s'il n'a joué aucune des mains choisies.
+         */
+        get: operations["read_hero_dashboard_hero_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/players/{player_id}/profile": {
         parameters: {
             query?: never;
@@ -808,6 +828,27 @@ export interface components {
             database: "ok" | "unreachable";
         };
         /**
+         * HeroDashboard
+         * @description Ne compte que les mains où le joueur est le héros, tous pseudos confondus.
+         */
+        HeroDashboard: {
+            /** Sessions */
+            sessions: number;
+            /** Result Bb */
+            result_bb: number;
+            /** Money */
+            money: components["schemas"]["MoneyResult"][];
+            /** Bb Per 100 */
+            bb_per_100: number;
+            /** Bb Per 100 Margin */
+            bb_per_100_margin: number | null;
+            profile: components["schemas"]["PlayerProfile"];
+            /** Styles */
+            styles: components["schemas"]["ProfileRule"][];
+            /** Min Hands */
+            min_hands: number;
+        };
+        /**
          * ImportResult
          * @description Bilan d'import.
          */
@@ -836,6 +877,13 @@ export interface components {
          * @enum {string}
          */
         Method: "exact" | "simulation";
+        /** MoneyResult */
+        MoneyResult: {
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: number;
+        };
         /**
          * Move
          * @enum {string}
@@ -891,6 +939,19 @@ export interface components {
             /** Required Equity */
             required_equity: number;
         };
+        /** ProfileRule */
+        ProfileRule: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Advice */
+            advice: string;
+            /** Rules */
+            rules: {
+                [key: string]: components["schemas"]["Range"];
+            };
+        };
         /**
          * ProfileStat
          * @description Valeurs en %, sauf pour l'agressivité, qui est un rapport.
@@ -912,6 +973,17 @@ export interface components {
             question: string;
             /** Hand Id */
             hand_id?: number | null;
+        };
+        /** Range */
+        Range: {
+            /** Min */
+            min?: number | null;
+            /** Max */
+            max?: number | null;
+            /** Above */
+            above?: number | null;
+            /** Below */
+            below?: number | null;
         };
         /**
          * RangeAction
@@ -1554,6 +1626,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_hero_dashboard_hero_dashboard_get: {
+        parameters: {
+            query?: {
+                session_id?: number | null;
+                /** @description Premier jour, compris */
+                first_day?: string | null;
+                /** @description Dernier jour, compris */
+                last_day?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeroDashboard"] | null;
+                };
             };
             /** @description Validation Error */
             422: {
