@@ -682,11 +682,8 @@ export interface components {
         DealRequest: {
             /** Cards */
             cards?: string | null;
-            /**
-             * Same Seats
-             * @default false
-             */
-            same_seats: boolean;
+            /** Button Seat */
+            button_seat?: number | null;
         };
         /**
          * Decision
@@ -1610,6 +1607,8 @@ export interface components {
             actions: number;
             /** Cards */
             cards?: string | null;
+            /** Button Seat */
+            button_seat?: number | null;
         };
         /** SimulationSummary */
         SimulationSummary: {

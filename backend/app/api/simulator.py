@@ -37,13 +37,15 @@ class SimulationRequest(BaseModel):
     actions: int = Field(0, ge=0, le=10_000)
     # Pour `deal` : tes deux cartes, par exemple « Ah Kd ». Vide : au hasard.
     cards: str | None = Field(None, max_length=10)
+    # Pour `deal` : siège du joueur au bouton. Vide : comme dans la vraie main.
+    button_seat: int | None = None
 
 
 class DealRequest(BaseModel):
     # Tes deux cartes. Vide : au hasard.
     cards: str | None = Field(None, max_length=10)
-    # Garder les positions au lieu d'avancer le bouton.
-    same_seats: bool = False
+    # Siège du joueur au bouton. Vide : le suivant.
+    button_seat: int | None = None
 
 
 class PlayRequest(BaseModel):
@@ -77,7 +79,9 @@ def _refused(error: IllegalAction) -> HTTPException:
 def create(db: SessionDep, hand_id: Id, request: SimulationRequest) -> SimulationDetail:
     """Amène les joueurs d'une main dans le simulateur : le vrai coup, ou une nouvelle donne."""
     try:
-        simulation = create_simulation(db, hand_id, request.mode, request.actions, request.cards)
+        simulation = create_simulation(
+            db, hand_id, request.mode, request.actions, request.cards, request.button_seat
+        )
     except IllegalAction as error:
         db.rollback()
         raise _refused(error) from error
@@ -129,7 +133,7 @@ def deal_next(db: SessionDep, simulation_id: Id, request: DealRequest) -> Simula
     """Nouvelle donne avec les mêmes joueurs, et tes cartes si tu les choisis."""
     simulation = _find(db, simulation_id)
     try:
-        dealt = next_deal(db, simulation, request.cards, request.same_seats)
+        dealt = next_deal(db, simulation, request.cards, request.button_seat)
         return describe_simulation(db, dealt)
     except IllegalAction as error:
         raise _refused(error) from error

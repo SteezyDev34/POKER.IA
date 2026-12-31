@@ -835,6 +835,7 @@ th {
   height: 2.2rem;
 }
 
+.button-choice [aria-pressed="true"],
 .card-grid [aria-pressed="true"] {
   border-color: #f0b429;
   box-shadow: 0 0 0 2px #f0b429;

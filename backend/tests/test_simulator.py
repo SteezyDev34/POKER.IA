@@ -251,10 +251,18 @@ def test_hero_chooses_the_starting_cards(api: TestClient, db: Session) -> None:
     url = f"/hands/{hand_id}/simulations"
     first = api.post(url, json={"mode": "deal", "cards": "7s 7d"}).json()
     assert (hero(first)["cards"], hero(first)["real_cards"]) == ("7s 7d", False)
-    body = {"cards": "As Ks", "same_seats": True}
+    body = {"cards": "As Ks", "button_seat": 3}
     second = api.post(f"/simulations/{first['id']}/next", json=body).json()
     assert hero(second)["cards"] == "As Ks"
-    assert second["button_seat"] == first["button_seat"]
+    # Le héros, au siège 3, a pris le bouton ; les blindes suivent.
+    assert (first["button_seat"], second["button_seat"]) == (6, 3)
+    positions = {player["seat"]: player["position"] for player in second["players"]}
+    assert (positions[3], positions[4], positions[5]) == ("BTN", "SB", "BB")
+    blinds = [(a["pseudo"], a["type"]) for a in second["actions"]]
+    assert blinds == [("Dan-_X", "small_blind"), ("Eve", "big_blind")]
+    third = api.post(url, json={"mode": "deal", "button_seat": 1}).json()
+    assert third["button_seat"] == 1 and hero(third)["position"] == "BB"
+    assert api.post(url, json={"mode": "deal", "button_seat": 9}).status_code == 409
 
     for simulation in db.scalars(select(Simulation)):
         cards = simulation.board.split()

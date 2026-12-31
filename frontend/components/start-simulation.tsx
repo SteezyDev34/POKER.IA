@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { messageOf, post, type Simulation } from "@/lib/api";
-import { CardPicker } from "./card-picker";
+import { DealPicker, type Deal } from "./deal-picker";
 import { Notice } from "./notice";
 
 interface Props {
@@ -21,11 +21,11 @@ export function StartSimulation({ handId, played, finished = false }: Props) {
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string>();
 
-  async function start(mode: "replay" | "deal", cards: string | null = null) {
+  async function start(mode: "replay" | "deal", deal: Deal = {}) {
     setBusy(true);
     setError(undefined);
     try {
-      const body = { mode, actions: mode === "replay" ? (played ?? 0) : 0, cards };
+      const body = { mode, actions: mode === "replay" ? (played ?? 0) : 0, ...deal };
       const { id } = await post<Simulation>(`/hands/${handId}/simulations`, body);
       router.push(`/simulateur/${id}`);
     } catch (failure) {
@@ -52,7 +52,9 @@ export function StartSimulation({ handId, played, finished = false }: Props) {
           Nouvelle donne avec ces joueurs
         </button>
       </div>
-      {picking && <CardPicker busy={busy} onDeal={(cards) => start("deal", cards)} />}
+      {picking && (
+        <DealPicker handId={handId} busy={busy} onDeal={(deal) => start("deal", deal)} />
+      )}
       {error && <Notice tone="error">{error}</Notice>}
     </>
   );
