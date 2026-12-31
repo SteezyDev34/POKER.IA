@@ -1,8 +1,9 @@
 import type { CSSProperties } from "react";
 import type { TableHand } from "@/lib/api";
-import { bb, describeAction, STREET_NAMES } from "@/lib/format";
+import { describeAction, STREET_NAMES } from "@/lib/format";
 import type { Frame } from "@/lib/replay";
 import { Card, Cards, HiddenCards } from "./cards";
+import { useMoney } from "./money";
 
 interface Props {
   hand: TableHand;
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function PokerTable({ hand, frame, selectedId, onSelect }: Props) {
+  const { amount } = useMoney();
   // Le héros est toujours en bas ; les autres suivent dans le sens des aiguilles d'une montre.
   const bottom = (hand.players.find((player) => player.is_hero) ?? hand.players[0]).seat;
   return (
@@ -24,7 +26,7 @@ export function PokerTable({ hand, frame, selectedId, onSelect }: Props) {
               <Card key={card} card={card} />
             ))}
           </span>
-          <span className="pot">Pot {bb(frame.pot)}</span>
+          <span className="pot">Pot {amount(frame.pot)}</span>
         </div>
       </div>
       {hand.players.map((player) => {
@@ -55,17 +57,17 @@ export function PokerTable({ hand, frame, selectedId, onSelect }: Props) {
               </span>
               <span className="seat-name">{player.is_hero ? "Toi" : player.pseudo}</span>
               <span className="seat-info">
-                <b>{player.position}</b> {bb(seat.stack)}
+                <b>{player.position}</b> {amount(seat.stack)}
               </span>
               {player.seat === hand.button_seat && (
                 <span className="dealer" title="Bouton">
                   D
                 </span>
               )}
-              {acted && <span className="seat-action">{describeAction(acted)}</span>}
+              {acted && <span className="seat-action">{describeAction(acted, amount)}</span>}
               {won && <span className="seat-action">gagne la main</span>}
             </button>
-            {seat.bet > 0 && <span className="bet">{bb(seat.bet)}</span>}
+            {seat.bet > 0 && <span className="bet">{amount(seat.bet)}</span>}
           </div>
         );
       })}

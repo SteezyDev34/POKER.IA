@@ -212,6 +212,13 @@ def test_replayed_hand_keeps_its_cards_and_hides_the_rest(api: TestClient, db: S
     assert [player["cards"] for player in state["players"] if not player["is_hero"]] == [None] * 5
     assert [size["label"] for size in state["turn"]["sizes"]] == ["×2,5", "×3", "×4", "Tapis"]
 
+    # De quoi afficher des euros : chaque montant proposé tombe sur un centime entier.
+    big_blind = state["big_blind"]
+    assert big_blind > 0 and state["currency"] == "EUR"
+    for size in state["turn"]["sizes"]:
+        cents = size["total_bb"] * big_blind * 100
+        assert cents == pytest.approx(round(cents), abs=0.01)
+
     state = act(api, state, "raise", 2.5)
     for _ in range(3):
         state = act(api, state, "fold")
@@ -360,6 +367,8 @@ def test_coach_compares_the_options(
     first, second = fake.requests
     assert SIMULATION_PROMPT in first["system"]
     sent = first["messages"][-1]["content"]
+    # Le coach ne raisonne qu'en bb.
+    assert "currency" not in sent and 'big_blind":' not in sent.replace(" ", "")
     assert "Ah Kd" in sent and "Qs" not in sent and "9c" not in sent
     refused = second["messages"][-1]["content"][0]
     assert refused["is_error"] and "vraie main" in refused["content"]

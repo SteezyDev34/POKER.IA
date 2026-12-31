@@ -2,8 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import type { ActionType, Simulation } from "@/lib/api";
-import { bb, percent } from "@/lib/format";
+import { percent } from "@/lib/format";
 import { parseAmount } from "@/lib/simulation";
+import { useMoney } from "./money";
 
 interface Props {
   turn: NonNullable<Simulation["turn"]>;
@@ -15,9 +16,11 @@ interface Props {
 
 /** Actions permises pour le joueur dont c'est le tour. */
 export function TurnPanel({ turn, name, busy, onPlay }: Props) {
+  const money = useMoney();
   const [typed, setTyped] = useState("");
   const { aggression, min_total_bb: min, max_total_bb: max } = turn;
-  const amount = parseAmount(typed);
+  const value = parseAmount(typed);
+  const amount = value && money.toBb(value, min, max);
   const allowed = amount !== null && amount >= min && amount <= max;
   const verb = aggression === "bet" ? "Miser" : "Relancer à";
 
@@ -45,7 +48,7 @@ export function TurnPanel({ turn, name, busy, onPlay }: Props) {
               Se coucher
             </button>
             <button type="button" onClick={() => onPlay("call")} disabled={busy}>
-              Payer {bb(turn.to_call_bb)}
+              Payer {money.amount(turn.to_call_bb)}
             </button>
           </>
         )}
@@ -60,7 +63,7 @@ export function TurnPanel({ turn, name, busy, onPlay }: Props) {
               onClick={() => onPlay(aggression, total_bb)}
               disabled={busy}
             >
-              {bb(total_bb)} <small className="muted">{label}</small>
+              {money.amount(total_bb)} <small className="muted">{label}</small>
             </button>
           ))}
           <label className="inline">
@@ -69,7 +72,7 @@ export function TurnPanel({ turn, name, busy, onPlay }: Props) {
               inputMode="decimal"
               size={6}
               value={typed}
-              placeholder="bb"
+              placeholder={money.symbol}
               onChange={(event) => setTyped(event.target.value)}
             />
           </label>
@@ -78,7 +81,7 @@ export function TurnPanel({ turn, name, busy, onPlay }: Props) {
           </button>
           {typed && !allowed && (
             <small className="warning">
-              Entre {bb(min)} et {bb(max)}
+              Entre {money.amount(min)} et {money.amount(max)}
             </small>
           )}
         </form>

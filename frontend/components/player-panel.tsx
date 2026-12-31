@@ -9,8 +9,10 @@ import {
   statValue,
   STREET_NAMES,
 } from "@/lib/format";
+import type { Money } from "@/lib/money";
 import { Cards } from "./cards";
 import { Result } from "./home";
+import { useMoney } from "./money";
 import { Notice } from "./notice";
 import { TermHelp } from "./term-help";
 
@@ -135,6 +137,7 @@ function StatCell({ stat, value, note }: { stat: Stat; value?: ProfileStat; note
 }
 
 function PreviousHands({ total, hands }: { total: number; hands: SessionHand[] }) {
+  const { amount } = useMoney();
   if (hands.length === 0) {
     return <p className="muted">Aucune main précédente à cette table pendant la session.</p>;
   }
@@ -149,7 +152,7 @@ function PreviousHands({ total, hands }: { total: number; hands: SessionHand[] }
             <Link href={`/mains/${hand.hand_id}`}>{formatTime(hand.date)}</Link>
             <span>{hand.position}</span>
             {hand.cards && <Cards cards={hand.cards} />}
-            <span className="moves">{describeMoves(hand)}</span>
+            <span className="moves">{describeMoves(hand, amount)}</span>
             <Result value={hand.result_bb} />
           </li>
         ))}
@@ -159,13 +162,13 @@ function PreviousHands({ total, hands }: { total: number; hands: SessionHand[] }
 }
 
 /** « Préflop : relance à 3 bb, paie 6 bb · Flop : checke » */
-function describeMoves(hand: SessionHand) {
+function describeMoves(hand: SessionHand, amount: Money["amount"]) {
   const streets = [...new Set(hand.decisions.map((action) => action.street))];
   if (streets.length === 0) return "n'a rien eu à décider";
   return streets
     .map((street) => {
       const moves = hand.decisions.filter((action) => action.street === street);
-      return `${STREET_NAMES[street]} : ${moves.map(describeAction).join(", ")}`;
+      return `${STREET_NAMES[street]} : ${moves.map((move) => describeAction(move, amount)).join(", ")}`;
     })
     .join(" · ");
 }

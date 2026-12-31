@@ -14,7 +14,8 @@ from app.hands.queries import FORCED
 from app.parsers.model import ActionType, Street
 
 ZERO, BIG_BLIND = Decimal(0), Decimal(1)
-CENT = Decimal("0.01")
+# Précision des montants en base : assez fine pour qu'un centime tombe juste en big blinds.
+PRECISION = Decimal("0.0001")
 STREETS = list(Street)
 
 
@@ -148,9 +149,9 @@ class Table:
                     raise IllegalAction("Mise ou relance impossible à ce moment.")
                 if total is None:
                     raise IllegalAction("Indique le montant de la mise.")
-                # Le tapis peut avoir plus de deux décimales : il est accepté tel quel.
+                # Le tapis peut avoir plus de décimales : il est accepté tel quel.
                 if total != choices.max_total:
-                    total = total.quantize(CENT)
+                    total = total.quantize(PRECISION)
                 if not choices.min_total <= total <= choices.max_total:
                     raise IllegalAction(
                         f"La mise totale doit être entre {choices.min_total.normalize():f} et "

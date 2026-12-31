@@ -74,6 +74,8 @@ Une simulation part toujours d'une main importée : ses joueurs passent à la ta
 
 Tu valides l'action de chaque joueur, adversaires compris. L'application ne propose que ce que les règles permettent et calcule le pot, les tapis et les pots annexes, sans rake. « Annuler la dernière action » permet d'essayer autre chose : les cartes à venir ne changent pas.
 
+Le bouton « bb / € » en haut de la table affiche tous les montants en big blinds ou dans la devise de la main, y compris le montant à taper et ceux cités par le coach. Le choix est retenu. Le coach, lui, raisonne toujours en big blinds.
+
 À ton tour, « Quelles sont mes possibilités ? » demande au coach de comparer de deux à quatre actions, d'après celles déjà validées et les profils tels qu'ils étaient avant la main d'origine. Chaque demande consomme l'abonnement ; un conseil déjà donné se relit gratuitement, même après un retour en arrière. Le coach ne connaît ni les cartes adverses, ni la suite du vrai coup.
 
 Le board et les cartes adverses ne peuvent pas être choisis, pour que l'outil ne serve pas pendant une partie. Les simulations n'entrent dans aucune stat. Les consignes propres au simulateur sont dans `backend/app/coach/simulation.md`.

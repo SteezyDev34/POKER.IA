@@ -1569,6 +1569,10 @@ export interface components {
             table_name: string;
             /** Stakes */
             stakes: string;
+            /** Big Blind */
+            big_blind: number;
+            /** Currency */
+            currency: string;
             /** Max Seats */
             max_seats: number;
             /** Button Seat */

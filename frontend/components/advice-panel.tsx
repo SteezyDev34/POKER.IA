@@ -12,6 +12,7 @@ import {
 } from "@/lib/api";
 import { describeAction, describeMove, percent, STREET_NAMES } from "@/lib/format";
 import { CoachProgress } from "./coach-progress";
+import { useMoney } from "./money";
 import { Notice } from "./notice";
 
 type Option = Advice["proposal"]["options"][number];
@@ -32,6 +33,7 @@ interface Props {
 }
 
 export function AdvicePanel({ simulation, state, ready, busy, onPlay, onChanged }: Props) {
+  const { amount } = useMoney();
   const [steps, setSteps] = useState<(string | null)[]>();
   const [error, setError] = useState<string>();
   const { turn, actions } = simulation;
@@ -97,7 +99,7 @@ export function AdvicePanel({ simulation, state, ready, busy, onPlay, onChanged 
         return (
           <details key={advice.run_id} className="earlier-advice">
             <summary>
-              {STREET_NAMES[advice.street]} · tu as choisi : {describeAction(played)}
+              {STREET_NAMES[advice.street]} · tu as choisi : {describeAction(played, amount)}
             </summary>
             <AdviceDetail simulation={simulation} advice={advice} />
           </details>
@@ -115,6 +117,7 @@ interface DetailProps {
 }
 
 function AdviceDetail({ simulation, advice, onPlay }: DetailProps) {
+  const { amount, text } = useMoney();
   const { proposal, equity, required_equity } = advice;
   const villain = simulation.players.find(
     (player) => player.player_id === proposal.villain?.player_id,
@@ -129,14 +132,14 @@ function AdviceDetail({ simulation, advice, onPlay }: DetailProps) {
 
   return (
     <div className="advice">
-      <p>{proposal.situation}</p>
+      <p>{text(proposal.situation)}</p>
       <ol className="decisions">
         {proposal.options.map((option, index) => {
           const { label, tone } = JUDGEMENTS[option.judgement];
           return (
             <li key={index} className={`verdict-${tone}`}>
               <div className="option-title">
-                <b>{describeMove(option.move, option.total_bb)}</b>
+                <b>{describeMove(option.move, option.total_bb, amount)}</b>
                 <span className={`badge ${tone}`}>{label}</span>
                 {onPlay && (
                   <button type="button" onClick={() => choose(option)}>
@@ -144,7 +147,7 @@ function AdviceDetail({ simulation, advice, onPlay }: DetailProps) {
                   </button>
                 )}
               </div>
-              <p>{option.reason}</p>
+              <p>{text(option.reason)}</p>
             </li>
           );
         })}
@@ -166,26 +169,26 @@ function AdviceDetail({ simulation, advice, onPlay }: DetailProps) {
         </dl>
       )}
       <h4>Et ensuite</h4>
-      <p>{proposal.plan}</p>
+      <p>{text(proposal.plan)}</p>
       {proposal.villain && (
         <>
           <h4>Range estimée de {villain?.pseudo ?? "l'adversaire"}</h4>
           <p>
             <code className="range">{proposal.villain.range}</code>
           </p>
-          <p>{proposal.villain.reasoning}</p>
+          <p>{text(proposal.villain.reasoning)}</p>
         </>
       )}
       <h4>Selon son profil</h4>
-      <p>{proposal.adjustment}</p>
+      <p>{text(proposal.adjustment)}</p>
       <h4>
         Référence{" "}
         {proposal.source === "déduction" && <span className="badge neutral">Déduction</span>}
       </h4>
-      <p>{proposal.reference}</p>
+      <p>{text(proposal.reference)}</p>
       {advice.unverified_numbers.length > 0 && (
         <p className="warning small">
-          ⚠ Chiffres non vérifiés dans le texte : {advice.unverified_numbers.join(" ; ")}
+          ⚠ Chiffres non vérifiés dans le texte : {text(advice.unverified_numbers.join(" ; "))}
         </p>
       )}
     </div>
