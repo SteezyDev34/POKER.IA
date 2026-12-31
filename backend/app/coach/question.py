@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.coach.agent import Conversation, check_session_is_over, prompt_version, recorded_run
+from app.coach.agent import Conversation, prompt_version, recorded_run
 from app.coach.claude_code import ClaudeCode
 from app.coach.decisions import key_decisions
 from app.coach.events import Listener, ignore_events
@@ -61,7 +61,6 @@ def answer_question(
         hand = get_hand(db, hand_id)
         if hand is None:
             return None
-    check_session_is_over(db)
     earlier = _answered(db, hand_id)[-MAX_REMEMBERED:] if hand_id is not None else []
 
     with (

@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 from app.coach.agent import (
     MAX_SECONDS,
     Conversation,
-    check_session_is_over,
     prompt_version,
     recorded_run,
 )
@@ -158,7 +157,6 @@ def analyse_hand(
     hand = get_hand(db, hand_id)
     if hand is None:
         return None
-    check_session_is_over(db)
     decisions = key_decisions(hand)
     if not decisions:
         raise CoachConflict("Aucune décision à analyser dans cette main.")

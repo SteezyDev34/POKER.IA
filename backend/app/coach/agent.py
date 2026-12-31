@@ -7,7 +7,7 @@ import logging
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 from typing import Any, Self
@@ -25,17 +25,16 @@ from claude_agent_sdk import (
     ToolAnnotations,
     ToolUseBlock,
 )
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.coach.claude_code import ANSWER_TOOL, SIGN_IN, ClaudeCode
-from app.coach.errors import CoachConflict, CoachError, CoachUnavailable
+from app.coach.errors import CoachError, CoachUnavailable
 from app.coach.events import Listener, StepEvent, TextEvent, ignore_events
 from app.coach.numbers import numbers_in
 from app.coach.pricing import estimate_cost
 from app.coach.tools import ToolContext, ToolResult, run_tool, tool_definitions
 from app.config import get_settings
-from app.db.models import CoachProvider, CoachRun, CoachStep, Hand, RunKind, RunStatus, StepKind
+from app.db.models import CoachProvider, CoachRun, CoachStep, RunKind, RunStatus, StepKind
 
 logger = logging.getLogger(__name__)
 
@@ -54,17 +53,6 @@ def prompt_version(schema: dict[str, Any] | None = None) -> str:
     """Numéro des consignes, suivi d'une empreinte de tout ce qui peut changer la réponse."""
     content = json.dumps([PROMPT, EFFORT, tool_definitions(), schema], sort_keys=True)
     return f"{PROMPT_NUMBER}-{hashlib.sha256(content.encode()).hexdigest()[:8]}"
-
-
-def check_session_is_over(db: Session) -> None:
-    """Refuse d'aider pendant que le héros joue : c'est interdit par les salles."""
-    minutes = get_settings().import_quiet_minutes
-    latest = db.scalar(select(Hand.date).order_by(Hand.date.desc()).limit(1))
-    if latest is not None and datetime.now(UTC) - latest < timedelta(minutes=minutes):
-        raise CoachConflict(
-            f"Une main a été jouée il y a moins de {minutes} minutes. Le coach ne sert qu'après "
-            "la session : réessayer plus tard."
-        )
 
 
 @contextmanager
