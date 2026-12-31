@@ -61,14 +61,19 @@ def test_folder_is_remembered_and_scanned(api: TestClient, tmp_path: Path) -> No
     assert (grown["added"], grown["duplicates"]) == (1, 1)
 
 
-def test_recent_file_waits(api: TestClient, tmp_path: Path) -> None:
-    write(tmp_path / "fini.txt", make_hand(WALK), minutes_ago=31)
-    write(tmp_path / "en cours.txt", make_hand(SHOWDOWN, **SECOND), minutes_ago=5)
+def test_recent_file_is_imported_then_completed(api: TestClient, tmp_path: Path) -> None:
+    second = make_hand(SHOWDOWN, **SECOND)
+    interrupted = second.partition("*** SUMMARY ***")[0]
+    file = write(tmp_path / "a.txt", make_hand(WALK) + interrupted, minutes_ago=0)
     api.put("/settings", json={"history_folder": str(tmp_path)})
 
-    report = api.post("/imports/scan").json()
-    assert (report["files"], report["added"]) == (1, 1)
-    assert report["waiting"] == ["en cours.txt"]
+    first = api.post("/imports/scan").json()
+    assert (first["files"], first["added"]) == (1, 1)
+    assert [hand["reason"] for hand in first["failed"]] == ["main incomplète"]
+
+    write(file, make_hand(WALK) + second, minutes_ago=0)
+    completed = api.post("/imports/scan").json()
+    assert (completed["added"], completed["duplicates"], completed["failed"]) == (1, 1, [])
 
 
 def test_changing_folder_creates_no_duplicate(api: TestClient, tmp_path: Path) -> None:
