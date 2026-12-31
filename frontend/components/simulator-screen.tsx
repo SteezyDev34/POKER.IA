@@ -16,14 +16,15 @@ export function SimulatorScreen() {
     <div className="stack">
       <h1>Simulateur</h1>
       <section className="card">
-        <h2>Choisir une main de départ</h2>
+        <h2>Choisir une main de ton historique</h2>
         <p>
           Ses joueurs passent à la table avec leurs stacks et leurs profils. Tu valides ensuite
           l&apos;action de chacun, et le coach compare tes possibilités quand c&apos;est ton tour.
         </p>
         <p className="muted">
           « Rejouer ce coup » garde tes cartes et le board de la vraie main. « Nouvelle donne »
-          distribue des cartes au hasard.
+          te laisse choisir
+          tes deux cartes, ou les tire au hasard.
         </p>
         {hands.error && <Notice tone="error">{hands.error}</Notice>}
         {playable?.length === 0 && (
