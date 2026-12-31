@@ -8,7 +8,7 @@ import enum
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
@@ -19,6 +19,7 @@ from app.coach.claude_code import ClaudeCode
 from app.coach.errors import CoachConflict, CoachError
 from app.coach.events import Listener, ignore_events
 from app.coach.numbers import numbers_in, unverified_numbers
+from app.coach.opponents import present_opponents
 from app.coach.question import Exchange, exchange_of
 from app.coach.review import (
     MAX_CORRECTIONS,
@@ -41,6 +42,13 @@ from app.simulator.service import (
 )
 
 SIMULATION_PROMPT = PROMPT + (Path(__file__).parent / "simulation.md").read_text(encoding="utf-8")
+MOVE_NAMES = {
+    Move.FOLD: "Se coucher",
+    Move.CHECK: "Checker",
+    Move.CALL: "Payer",
+    Move.BET: "Miser",
+    Move.RAISE: "Relancer à",
+}
 MIN_OPTIONS, MAX_OPTIONS = 2, 4
 
 
@@ -182,18 +190,19 @@ def advise(
         recorded_run(
             db,
             RunKind.SIMULATION,
-            prompt_version(SCHEMA, SIMULATION_PROMPT),
+            prompt_version(client.speed, SCHEMA, SIMULATION_PROMPT),
             hand_id=simulation.hand_id,
             simulation_id=simulation.id,
         ) as run,
-        Conversation(client, db, run, SCHEMA, listener, SIMULATION_PROMPT) as conversation,
+        Conversation(client, db, run, SCHEMA, listener, SIMULATION_PROMPT, _draft) as conversation,
     ):
         shown = shown_to_coach(detail)
         text = conversation.ask(
             "Coup simulé en cours, au tour du héros. turn donne les actions permises, le montant "
             "à payer et required_equity, l'equity nécessaire pour payer, en %, déjà calculée. "
             "session_id et player_id sont ceux des vraies sessions.\n\n"
-            f"{json.dumps(shown, ensure_ascii=False)}"
+            f"{json.dumps(shown, ensure_ascii=False)}\n\n"
+            f"{present_opponents(conversation, rivals_of(detail))}"
         )
         for remaining in reversed(range(MAX_CORRECTIONS + 1)):
             proposal, equity, problems = _check(conversation, detail, turn, text)
@@ -244,6 +253,25 @@ def shown_to_coach(detail: SimulationDetail) -> dict[str, object]:
     return shown
 
 
+def rivals_of(detail: SimulationDetail) -> list[int]:
+    """Adversaires encore dans le coup."""
+    heroes = {player.player_id for player in detail.players if player.is_hero}
+    return [
+        seat.player_id for seat in detail.seats if not seat.folded and seat.player_id not in heroes
+    ]
+
+
+def _draft(partial: dict[str, Any]) -> str:
+    """Ce qui est lisible d'un conseil en cours d'écriture."""
+    lines = [partial.get("situation")]
+    for option in partial.get("options", []):
+        if option.get("reason"):
+            size = f" {option['total_bb']:g} bb" if option.get("total_bb") else ""
+            name = f"{MOVE_NAMES[option['move']]}{size} ({option['judgement']})"
+            lines.append(f"{name} : {option['reason']}")
+    return "\n\n".join(filter(None, [*lines, partial.get("plan")]))
+
+
 def _check(
     conversation: Conversation, detail: SimulationDetail, turn: Turn, text: str
 ) -> tuple[Proposal | None, float | None, list[str]]:
@@ -262,12 +290,7 @@ def _check(
     equity = None
     hero = next(player for player in detail.players if player.is_hero)
     if proposal.villain is not None:
-        rivals = {
-            seat.player_id
-            for seat in detail.seats
-            if not seat.folded and seat.player_id != hero.player_id
-        }
-        if proposal.villain.player_id not in rivals:
+        if proposal.villain.player_id not in rivals_of(detail):
             problems.append("villain : ce joueur n'est plus dans le coup.")
         equity = find_equity(conversation, hero.cards or "", detail.board, proposal.villain.range)
         if equity is None:

@@ -171,6 +171,8 @@ Le coach passe par [Claude Code](https://code.claude.com/docs/fr/overview), avec
 
 « Réglages » indique si la connexion est bonne. Quand l'API de POKER.IA tourne dans Docker, elle ne voit pas cette connexion : seule une clé API y fonctionne.
 
+**Vitesse.** « Réglages » propose deux façons de répondre. « Rapide », par défaut : réflexion et réponse courtes. « Approfondi » : le coach réfléchit plus et détaille davantage. Les calculs et les vérifications sont les mêmes. Le texte s'affiche pendant l'écriture ; ses chiffres ne sont vérifiés qu'à la fin.
+
 **Limites de l'abonnement.** Chaque analyse et chaque question comptent dans les mêmes limites que tes autres usages de Claude. Une fois la limite atteinte, le coach donne l'heure à laquelle il pourra répondre. Si tu as activé l'usage supplémentaire payant sur ton compte Claude, il peut prendre le relais au-delà de la limite.
 
 **Avec l'API Claude.** Créer une clé sur https://platform.claude.com, y ajouter du crédit et une limite de dépense, la coller dans `.env` à la ligne `ANTHROPIC_API_KEY`, relancer POKER.IA, puis choisir « API Claude » dans « Réglages ». Chaque demande est alors facturée. Tant que « Claude Code » est choisi, cette clé n'est jamais utilisée.
@@ -183,7 +185,7 @@ Le coach passe par [Claude Code](https://code.claude.com/docs/fr/overview), avec
 
 **Jugé sans connaître la fin.** Les cartes adverses et le résultat de la main analysée sont cachés à l'IA.
 
-**Analysée une seule fois.** Une analyse est enregistrée et relue sans appeler l'IA tant que le modèle, les consignes et les outils ne changent pas. `{"refresh": true}` la refait.
+**Analysée une seule fois.** Une analyse est enregistrée et relue sans appeler l'IA tant que le modèle, la vitesse, les consignes et les outils ne changent pas. `{"refresh": true}` la refait.
 
 **Données envoyées.** La main, les stats et les pseudos des joueurs partent chez Anthropic, comme toute conversation avec Claude. Avec un abonnement Pro, Max ou Ultra, elles y sont gardées 30 jours, ou 5 ans et utilisées pour améliorer Claude si ce réglage est activé : le vérifier sur https://claude.ai/settings/data-privacy-controls.
 
@@ -223,7 +225,7 @@ Le coach ne calcule rien lui-même : il appelle les outils définis dans `backen
 | `get_hand` | main complète, avec le pot et le montant à payer à chaque action |
 | `calc_equity` | equity contre une range |
 | `pot_odds` | cote du pot et equity minimale |
-| `get_range` | range de référence ; répond « aucune range » tant que les tableaux des formations ne sont pas convertis |
+| `get_range` | range de référence ; défini, mais désactivé tant que les tableaux des formations ne sont pas convertis |
 | `get_player_profile` | profil et stats d'un joueur sur tout l'historique |
 | `get_session_profile` | stats d'une session, habitudes du joueur dans ses autres sessions, écarts notables |
 | `get_session_hands` | ses mains pendant la session, 30 au maximum, de la plus récente à la plus ancienne |

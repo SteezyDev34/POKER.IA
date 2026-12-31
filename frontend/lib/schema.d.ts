@@ -118,7 +118,7 @@ export interface paths {
         get?: never;
         /**
          * Update Coach
-         * @description Choisit l'IA du coach : l'abonnement, par Claude Code, ou l'API Claude, avec une clé.
+         * @description Choisit l'IA du coach (abonnement par Claude Code, ou API avec une clé) et sa vitesse.
          */
         put: operations["update_coach_settings_coach_put"];
         post?: never;
@@ -687,7 +687,7 @@ export interface components {
             files: string[];
         };
         /** CoachEvent */
-        CoachEvent: components["schemas"]["StepEvent"] | components["schemas"]["TextEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["PingEvent"];
+        CoachEvent: components["schemas"]["StepEvent"] | components["schemas"]["TextEvent"] | components["schemas"]["DraftEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["PingEvent"];
         /**
          * CoachProvider
          * @description Ce qui paie les réponses du coach.
@@ -696,8 +696,15 @@ export interface components {
         CoachProvider: "claude_code" | "api";
         /** CoachSettingsUpdate */
         CoachSettingsUpdate: {
-            provider: components["schemas"]["CoachProvider"];
+            provider?: components["schemas"]["CoachProvider"] | null;
+            speed?: components["schemas"]["CoachSpeed"] | null;
         };
+        /**
+         * CoachSpeed
+         * @description Temps que le coach prend pour répondre.
+         * @enum {string}
+         */
+        CoachSpeed: "fast" | "deep";
         /**
          * CoachState
          * @description Tout ce qui est enregistré sur une main. Le lire n'appelle pas l'IA.
@@ -817,6 +824,22 @@ export interface components {
             type: "done";
             /** Result */
             result: components["schemas"]["HandAnalysis"] | components["schemas"]["Answer"] | components["schemas"]["Advice"];
+        };
+        /**
+         * DraftEvent
+         * @description Analyse ou conseil en cours d'écriture : tout le texte déjà lisible.
+         *
+         *     Ses chiffres ne sont pas encore vérifiés.
+         */
+        DraftEvent: {
+            /**
+             * Type
+             * @default draft
+             * @constant
+             */
+            type: "draft";
+            /** Text */
+            text: string;
         };
         /** Equity */
         Equity: {
@@ -1551,6 +1574,7 @@ export interface components {
             /** Suggestions */
             suggestions: string[];
             coach_provider: components["schemas"]["CoachProvider"];
+            coach_speed: components["schemas"]["CoachSpeed"];
             /** Coach Problem */
             coach_problem: string | null;
             /** Coach Ready */

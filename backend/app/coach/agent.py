@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -25,33 +25,58 @@ from claude_agent_sdk import (
     ToolAnnotations,
     ToolUseBlock,
 )
+from pydantic_core import from_json
 from sqlalchemy.orm import Session
 
 from app.coach.claude_code import ANSWER_TOOL, SIGN_IN, ClaudeCode
 from app.coach.errors import CoachError, CoachUnavailable
-from app.coach.events import Listener, StepEvent, TextEvent, ignore_events
+from app.coach.events import DraftEvent, Listener, StepEvent, TextEvent, ignore_events
 from app.coach.numbers import numbers_in
 from app.coach.pricing import estimate_cost
 from app.coach.tools import ToolContext, ToolResult, run_tool, tool_definitions
 from app.config import get_settings
-from app.db.models import CoachProvider, CoachRun, CoachStep, RunKind, RunStatus, StepKind
+from app.db.models import (
+    CoachProvider,
+    CoachRun,
+    CoachSpeed,
+    CoachStep,
+    RunKind,
+    RunStatus,
+    StepKind,
+)
 
 logger = logging.getLogger(__name__)
 
 PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8")
 # À augmenter à chaque modification voulue des consignes.
-PROMPT_NUMBER = 1
+PROMPT_NUMBER = 2
 
-EFFORT = "medium"
+EFFORTS = {CoachSpeed.FAST: "low", CoachSpeed.DEEP: "medium"}
+# L'effort change peu la longueur de la réponse, qui prend plus de la moitié du temps.
+BRIEF = """
+# Réponse brève
+
+L'utilisateur a choisi des réponses rapides. Va droit au but : une seule phrase courte par champ \
+de texte, deux au plus pour l'explication d'une décision importante. Compare deux ou trois \
+possibilités, pas plus. À une question, réponds en quelques phrases. Les règles sur les chiffres, \
+les sources et l'échantillon restent les mêmes.
+"""
 # Durée maximale d'une demande, corrections comprises.
 MAX_SECONDS = 600
 # Au-delà, Claude Code rangerait le résultat d'un outil dans un fichier que le coach ne lit pas.
 MAX_RESULT_CHARACTERS = 500_000
 
 
-def prompt_version(schema: dict[str, Any] | None = None, prompt: str = PROMPT) -> str:
+def instructions(prompt: str, speed: CoachSpeed) -> str:
+    return prompt + BRIEF if speed is CoachSpeed.FAST else prompt
+
+
+def prompt_version(
+    speed: CoachSpeed, schema: dict[str, Any] | None = None, prompt: str = PROMPT
+) -> str:
     """Numéro des consignes, suivi d'une empreinte de tout ce qui peut changer la réponse."""
-    content = json.dumps([prompt, EFFORT, tool_definitions(), schema], sort_keys=True)
+    asked = [instructions(prompt, speed), EFFORTS[speed], tool_definitions(), schema]
+    content = json.dumps(asked, sort_keys=True)
     return f"{PROMPT_NUMBER}-{hashlib.sha256(content.encode()).hexdigest()[:8]}"
 
 
@@ -104,12 +129,15 @@ class Conversation:
         schema: dict[str, Any] | None = None,
         listener: Listener = ignore_events,
         prompt: str = PROMPT,
+        draft: Callable[[dict[str, Any]], str] | None = None,
     ) -> None:
+        """`draft` : texte à montrer pendant l'écriture d'une réponse au format imposé."""
         self.provider = client.provider
         self.db = db
         self.run = run
         self.schema = schema
         self.listener = listener
+        self.draft = draft
         self.context = ToolContext(db, run.hand_id, simulated=run.simulation_id is not None)
         self.started = monotonic()
         # Appels d'outils réussis : nom, paramètres, résultat.
@@ -121,8 +149,8 @@ class Conversation:
         self.claude = ClaudeSDKClient(
             client.options(
                 model=run.model,
-                effort=EFFORT,
-                prompt=prompt,
+                effort=EFFORTS[client.speed],
+                prompt=instructions(prompt, client.speed),
                 tools=[self._as_tool(definition) for definition in tool_definitions()],
                 max_turns=self.max_calls,
                 schema=schema,
@@ -246,8 +274,26 @@ class Conversation:
                     # Un format imposé donne du JSON, illisible tant qu'il n'est pas complet.
                     if event["delta"]["type"] == "text_delta":
                         self.listener(TextEvent(text=event["delta"]["text"]))
+                case "content_block_start" if self.call is not None:
+                    self.call.answering = event["content_block"].get("name") == ANSWER_TOOL
+                case "content_block_delta" if self.call is not None and self.call.answering:
+                    self._show_draft(self.call, event["delta"].get("partial_json") or "")
                 case "message_delta" if self.call is not None:
                     self._end_call(event["delta"].get("stop_reason"), event.get("usage") or {})
+
+    def _show_draft(self, call: "ModelCall", piece: str) -> None:
+        """Montre ce qui est déjà lisible d'une réponse au format imposé."""
+        call.json += piece
+        if self.draft is None:
+            return
+        try:
+            text = self.draft(from_json(call.json, allow_partial="trailing-strings"))
+        except (ValueError, TypeError, AttributeError):
+            # Trop tôt, ou format non respecté : la vérification finale s'en charge.
+            return
+        if text and text != call.draft:
+            call.draft = text
+            self.listener(DraftEvent(text=text))
 
     def _end_call(self, stop_reason: str | None, usage: dict[str, Any]) -> None:
         call, self.call = self.call, None
@@ -350,6 +396,10 @@ class ModelCall:
     model: str
     usage: dict[str, Any]
     texts: list[str] = field(default_factory=list)
+    # Réponse au format imposé : en cours d'écriture ou non, JSON reçu, dernier texte montré.
+    answering: bool = False
+    json: str = ""
+    draft: str = ""
     started: float = field(default_factory=monotonic)
 
 

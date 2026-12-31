@@ -6,12 +6,13 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.coach.advice import SIMULATION_PROMPT, line_of, running_run, shown_to_coach
+from app.coach.advice import SIMULATION_PROMPT, line_of, rivals_of, running_run, shown_to_coach
 from app.coach.agent import Conversation, prompt_version, recorded_run
 from app.coach.claude_code import ClaudeCode
 from app.coach.errors import CoachConflict
 from app.coach.events import Listener, ignore_events
 from app.coach.numbers import numbers_in
+from app.coach.opponents import present_opponents
 from app.coach.question import Answer, journal_numbers, reply
 from app.db.models import CoachRun, Hand, RunKind, RunStatus
 from app.simulator.service import describe_simulation, find_simulation
@@ -69,7 +70,7 @@ def discuss(
         recorded_run(
             db,
             RunKind.QUESTION,
-            prompt_version(prompt=SIMULATION_PROMPT),
+            prompt_version(client.speed, prompt=SIMULATION_PROMPT),
             hand_id=simulation.hand_id,
             question=question,
             simulation_id=simulation.id,
@@ -90,6 +91,7 @@ def discuss(
             f"en bb.\n\n{json.dumps(shown, ensure_ascii=False)}",
             "Conseil que tu as déjà donné et que l'utilisateur a sous les yeux :\n\n"
             f"{json.dumps(given, ensure_ascii=False)}",
+            present_opponents(conversation, rivals_of(detail)),
         ]
         known = [*numbers_in(shown), *numbers_in(given), *journal_numbers(advice)]
         answer = reply(conversation, question, context, known, earlier, in_bb)

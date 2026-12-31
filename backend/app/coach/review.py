@@ -20,11 +20,12 @@ from app.coach.agent import (
     prompt_version,
     recorded_run,
 )
-from app.coach.claude_code import ClaudeCode
+from app.coach.claude_code import ClaudeCode, get_speed
 from app.coach.decisions import Decision, key_decisions
 from app.coach.errors import CoachConflict, CoachError
 from app.coach.events import Listener, ignore_events
 from app.coach.numbers import numbers_in, unverified_numbers
+from app.coach.opponents import present_opponents
 from app.coach.tools import without_titles
 from app.config import get_settings
 from app.db.models import CoachRun, RunKind, RunStatus
@@ -141,7 +142,7 @@ def saved_analysis(db: Session, hand_id: int, current_only: bool = False) -> Han
     if current_only:
         query = query.where(
             CoachRun.model == get_settings().coach_model,
-            CoachRun.prompt_version == prompt_version(SCHEMA),
+            CoachRun.prompt_version == prompt_version(get_speed(db), SCHEMA),
         )
     run = db.scalar(query.order_by(CoachRun.id.desc()).limit(1))
     return None if run is None else HandAnalysis.model_validate(run.result)
@@ -166,8 +167,10 @@ def analyse_hand(
         raise CoachConflict("Cette main est déjà en cours d'analyse.")
 
     with (
-        recorded_run(db, RunKind.HAND, prompt_version(SCHEMA), hand_id=hand_id) as run,
-        Conversation(client, db, run, SCHEMA, listener) as conversation,
+        recorded_run(
+            db, RunKind.HAND, prompt_version(client.speed, SCHEMA), hand_id=hand_id
+        ) as run,
+        Conversation(client, db, run, SCHEMA, listener, draft=_draft) as conversation,
     ):
         required = _required_equities(conversation, decisions)
         text = conversation.ask(_request(conversation, hand_id, decisions, required))
@@ -232,14 +235,26 @@ def _request(
         decision.model_dump(mode="json") | {"required_equity": required.get(decision.number)}
         for decision in decisions
     ]
+    rivals = [rival.player_id for decision in decisions for rival in decision.opponents]
     return (
         "Analyse cette main terminée. Son contenu, tel que le renvoie get_hand :\n\n"
         f"{hand.content}\n\n"
+        f"{present_opponents(conversation, rivals)}\n\n"
         "Décisions du héros à revoir, avec ce qu'il voyait à ce moment-là. aggressor_id est le "
         "dernier adversaire à avoir misé ou relancé sur la street, et required_equity l'equity "
         "nécessaire pour payer, en %, déjà calculée avec pot_odds :\n\n"
         f"{json.dumps(listed, ensure_ascii=False)}"
     )
+
+
+def _draft(partial: dict[str, Any]) -> str:
+    """Ce qui est lisible d'une analyse en cours d'écriture."""
+    lines = []
+    for item in partial.get("decisions", []):
+        texts = [(item.get("villain") or {}).get("reasoning"), item.get("explanation")]
+        if any(texts):
+            lines.append(f"Décision {item['number']} : {' '.join(filter(None, texts))}")
+    return "\n\n".join([*lines, *filter(None, [partial.get("summary")])])
 
 
 def _check(

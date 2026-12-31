@@ -114,13 +114,22 @@ class FakeClaude:
             start = dict(block)
             if block["type"] == "text":
                 start["text"] = ""
-                delta = {"type": "text_delta", "text": block["text"]}
+                deltas = [{"type": "text_delta", "text": block["text"]}]
             else:
                 start |= {"id": f"toolu_{rank}_{index}", "input": {}}
-                delta = {"type": "input_json_delta", "partial_json": json.dumps(block["input"])}
+                # En deux morceaux, comme une vraie réponse encore incomplète.
+                written = json.dumps(block["input"])
+                middle = len(written) // 2
+                deltas = [
+                    {"type": "input_json_delta", "partial_json": piece}
+                    for piece in (written[:middle], written[middle:])
+                ]
             events += [
                 {"type": "content_block_start", "index": index, "content_block": start},
-                {"type": "content_block_delta", "index": index, "delta": delta},
+                *(
+                    {"type": "content_block_delta", "index": index, "delta": delta}
+                    for delta in deltas
+                ),
                 {"type": "content_block_stop", "index": index},
             ]
         events += [

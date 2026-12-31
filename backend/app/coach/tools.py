@@ -371,6 +371,9 @@ TOOLS = {
             "pour la situation, l'outil renvoie une erreur : il ne faut alors pas en inventer une.",
             RangeArguments,
             _get_range,
+            # À activer avec les ranges des formations (tâche 12) : d'ici là, il échouerait
+            # toujours et ferait perdre du temps. Le remettre alors dans prompt.md.
+            enabled=False,
         ),
         Tool(
             "get_player_profile",
