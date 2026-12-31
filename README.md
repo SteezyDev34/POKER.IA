@@ -76,7 +76,7 @@ Tu valides l'action de chaque joueur, adversaires compris. L'application ne prop
 
 Le bouton « bb / € » en haut de la table affiche tous les montants en big blinds ou dans la devise de la main, y compris le montant à taper et ceux cités par le coach. Le choix est retenu. Le coach, lui, raisonne toujours en big blinds.
 
-À ton tour, « Quelles sont mes possibilités ? » demande au coach de comparer de deux à quatre actions, d'après celles déjà validées et les profils tels qu'ils étaient avant la main d'origine. Chaque demande consomme l'abonnement ; un conseil déjà donné se relit gratuitement, même après un retour en arrière. Le coach ne connaît ni les cartes adverses, ni la suite du vrai coup.
+À ton tour, « Quelles sont mes possibilités ? » demande au coach de comparer de deux à quatre actions, d'après celles déjà validées et les profils tels qu'ils étaient avant la main d'origine. Sous le conseil, « Demander au coach » permet de poser des questions sur la décision en cours : le coach connaît le coup, son conseil et les échanges précédents. Chaque demande ou question consomme l'abonnement ; un conseil déjà donné se relit gratuitement, même après un retour en arrière. Le coach ne connaît ni les cartes adverses, ni la suite du vrai coup.
 
 Le board et les cartes adverses ne peuvent pas être choisis, pour que l'outil ne serve pas pendant une partie. Les simulations n'entrent dans aucune stat. Les consignes propres au simulateur sont dans `backend/app/coach/simulation.md`.
 
@@ -105,6 +105,7 @@ Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out »
 | `GET /simulations`, `GET /simulations/{id}` | dernières simulations, état de l'une d'elles |
 | `POST /simulations/{id}/actions`, `…/rewind`, `…/next` | valider une action, revenir en arrière, donne suivante |
 | `POST /simulations/{id}/coach` | demander au coach les possibilités du héros |
+| `POST /simulations/{id}/coach/questions` | poser une question sur le conseil de la décision en cours |
 | `GET /coach/runs/{id}` | journal d'une demande : outils appelés, durées, tokens, équivalent au tarif de l'API |
 
 **Dossier des historiques.** `GET /settings` propose les emplacements Winamax trouvés sur l'ordinateur. Un nouveau dossier n'est enregistré que s'il est lisible et contient des fichiers Winamax. Sur Mac, si l'accès est refusé, autoriser Terminal dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers.

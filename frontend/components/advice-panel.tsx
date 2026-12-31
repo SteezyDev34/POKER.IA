@@ -11,6 +11,7 @@ import {
   type SimulationCoach,
 } from "@/lib/api";
 import { describeAction, describeMove, percent, STREET_NAMES } from "@/lib/format";
+import { Exchanges, Unverified } from "./chat";
 import { CoachProgress } from "./coach-progress";
 import { useMoney } from "./money";
 import { Notice } from "./notice";
@@ -96,12 +97,19 @@ export function AdvicePanel({ simulation, state, ready, busy, onPlay, onChanged 
       )}
       {earlier.toReversed().map((advice) => {
         const played = actions[advice.step];
+        const exchanges = state.exchanges.filter(({ step }) => step === advice.step);
         return (
           <details key={advice.run_id} className="earlier-advice">
             <summary>
               {STREET_NAMES[advice.street]} · tu as choisi : {describeAction(played, amount)}
             </summary>
             <AdviceDetail simulation={simulation} advice={advice} />
+            {exchanges.length > 0 && (
+              <div className="chat">
+                <h4>Tes questions</h4>
+                <Exchanges exchanges={exchanges} />
+              </div>
+            )}
           </details>
         );
       })}
@@ -188,7 +196,8 @@ function AdviceDetail({ simulation, advice, onPlay }: DetailProps) {
       <p>{text(proposal.reference)}</p>
       {advice.unverified_numbers.length > 0 && (
         <p className="warning small">
-          ⚠ Chiffres non vérifiés dans le texte : {text(advice.unverified_numbers.join(" ; "))}
+          ⚠ Chiffres non vérifiés dans le texte : {" "}
+          <Unverified numbers={advice.unverified_numbers} />
         </p>
       )}
     </div>

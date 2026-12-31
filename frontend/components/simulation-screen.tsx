@@ -17,6 +17,7 @@ import { isForced } from "@/lib/replay";
 import { simulationFrame } from "@/lib/simulation";
 import { useApi } from "@/lib/use-api";
 import { AdvicePanel } from "./advice-panel";
+import { Chat } from "./chat";
 import { DealPicker } from "./deal-picker";
 import { Result } from "./home";
 import { MoneyProvider, UnitSwitch, useMoney } from "./money";
@@ -62,7 +63,7 @@ function Play({ initial }: { initial: Simulation }) {
 
   // Une demande lancée avant un rechargement de la page continue : attendre son résultat.
   const { reload } = coach;
-  const waiting = coach.data?.running ?? false;
+  const waiting = coach.data !== undefined && (coach.data.running || coach.data.pending_question !== null);
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(reload, POLL_MS);
@@ -185,6 +186,18 @@ function Play({ initial }: { initial: Simulation }) {
               ready={settings.data?.coach_ready}
               busy={busy}
               onPlay={play}
+              onChanged={reload}
+            />
+          )}
+          {coach.data?.advices.some((advice) => advice.step === actions.length) && (
+            <Chat
+              key={actions.length}
+              path={`${path}/coach/questions/stream`}
+              exchanges={coach.data.exchanges.filter(({ step }) => step === actions.length)}
+              pendingQuestion={coach.data.pending_question}
+              label="Ta question sur ce conseil"
+              placeholder="Pourquoi ne pas relancer plus cher ?"
+              ready={settings.data?.coach_ready}
               onChanged={reload}
             />
           )}

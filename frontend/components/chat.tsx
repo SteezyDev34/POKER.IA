@@ -4,11 +4,21 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import Markdown from "react-markdown";
 import { follow, messageOf, type CoachState } from "@/lib/api";
 import { CoachProgress } from "./coach-progress";
+import { useMoney } from "./money";
 import { Notice } from "./notice";
 
+type Exchange = CoachState["exchanges"][number];
+
 interface Props {
-  handId: number;
-  state: CoachState;
+  /** Route qui répond à la question, avec suivi. */
+  path: string;
+  /** Ce que la route demande en plus de la question. */
+  body?: Record<string, unknown>;
+  exchanges: Exchange[];
+  /** Question dont la réponse se prépare, d'après l'API. */
+  pendingQuestion: string | null;
+  label: string;
+  placeholder: string;
   ready?: boolean;
   onChanged: () => void;
 }
@@ -22,17 +32,18 @@ interface Pending {
   runId?: number;
 }
 
-export function Chat({ handId, state, ready, onChanged }: Props) {
+export function Chat(props: Props) {
+  const { path, body, exchanges, pendingQuestion, label, placeholder, ready, onChanged } = props;
   const [text, setText] = useState("");
   const [asked, setAsked] = useState<Pending>();
   const [error, setError] = useState<string>();
 
-  const saved = state.exchanges.some((exchange) => exchange.run_id === asked?.runId);
+  const saved = exchanges.some((exchange) => exchange.run_id === asked?.runId);
   const pending =
     (saved ? undefined : asked) ??
-    (state.pending_question === null
+    (pendingQuestion === null
       ? undefined
-      : { question: state.pending_question, steps: [], draft: "" });
+      : { question: pendingQuestion, steps: [], draft: "" });
   const busy = pending !== undefined;
 
   async function ask(event?: FormEvent) {
@@ -44,7 +55,7 @@ export function Chat({ handId, state, ready, onChanged }: Props) {
     let current: Pending = { question, steps: [], draft: "" };
     setAsked(current);
     try {
-      await follow("/coach/questions/stream", { question, hand_id: handId }, (received) => {
+      await follow(path, { ...body, question }, (received) => {
         if (received.type === "step") {
           // Le texte écrit avant un outil n'était pas la réponse.
           current = { ...current, steps: [...current.steps, received.tool], draft: "" };
@@ -75,17 +86,7 @@ export function Chat({ handId, state, ready, onChanged }: Props) {
     <section className="card">
       <h2>Demander au coach</h2>
       <div className="chat">
-        {state.exchanges.map((exchange) => (
-          <div key={exchange.run_id} className="exchange">
-            <p className="question">{exchange.question}</p>
-            <Answer text={exchange.answer} />
-            {exchange.unverified_numbers.length > 0 && (
-              <p className="warning small">
-                ⚠ Chiffres non vérifiés : {exchange.unverified_numbers.join(" ; ")}
-              </p>
-            )}
-          </div>
-        ))}
+        <Exchanges exchanges={exchanges} />
         {pending && (
           <div className="exchange">
             <p className="question">{pending.question}</p>
@@ -101,11 +102,11 @@ export function Chat({ handId, state, ready, onChanged }: Props) {
           onKeyDown={onKeyDown}
           rows={2}
           maxLength={4000}
-          aria-label="Ta question sur cette main"
+          aria-label={label}
           placeholder={
             ready === false
               ? "Le coach n'est pas connecté (voir les réglages)."
-              : "Et s'il bluffe plus souvent que prévu ?"
+              : placeholder
           }
           disabled={ready === false}
         />
@@ -118,11 +119,33 @@ export function Chat({ handId, state, ready, onChanged }: Props) {
   );
 }
 
+/** Questions déjà posées, avec leurs réponses. */
+export function Exchanges({ exchanges }: { exchanges: Exchange[] }) {
+  return exchanges.map((exchange) => (
+    <div key={exchange.run_id} className="exchange">
+      <p className="question">{exchange.question}</p>
+      <Answer text={exchange.answer} />
+      {exchange.unverified_numbers.length > 0 && (
+        <p className="warning small">
+          ⚠ Chiffres non vérifiés : <Unverified numbers={exchange.unverified_numbers} />
+        </p>
+      )}
+    </div>
+  ));
+}
+
+/** Les chiffres sont ceux que le coach a écrits : en euros, préciser leur unité. */
+export function Unverified({ numbers }: { numbers: string[] }) {
+  const { unit } = useMoney();
+  return `${numbers.join(" ; ")}${unit === "bb" ? "" : " (en bb ou en %)"}`;
+}
+
 function Answer({ text }: { text: string }) {
+  const money = useMoney();
   return (
     <div className="answer">
       {/* Une image pourrait appeler un site extérieur sans qu'on le voie. */}
-      <Markdown disallowedElements={["img"]}>{text}</Markdown>
+      <Markdown disallowedElements={["img"]}>{money.text(text)}</Markdown>
     </div>
   );
 }

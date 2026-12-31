@@ -1,5 +1,6 @@
 import json
 import random
+from datetime import UTC, datetime
 from decimal import Decimal
 from itertools import pairwise
 from typing import Any
@@ -10,10 +11,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.coach.advice import SIMULATION_PROMPT
-from app.db.models import CoachRun, HandStats, Player, Simulation
+from app.coach.discussion import euros_to_bb
+from app.db.models import CoachRun, HandStats, Player, RunKind, RunStatus, Simulation
 from app.parsers.model import ActionType, Street
 from app.simulator.engine import IllegalAction, Move, Seat, Table, settle
-from tests.fake_claude import tool
+from tests.fake_claude import text, tool
 from tests.test_coach import RANGE, add_hand, answer
 from tests.winamax_hands import (
     BOTH_BLINDS,
@@ -356,7 +358,12 @@ def test_coach_compares_the_options(
     alice = db.scalar(select(Player.id).where(Player.pseudo == "Alice"))
     fake = coach([tool("get_hand", hand_id=spot["hand_id"]), EQUITY], answer(proposal(alice)))
     url = f"/simulations/{spot['id']}/coach"
-    assert api.get(url).json() == {"advices": [], "running": False}
+    assert api.get(url).json() == {
+        "advices": [],
+        "running": False,
+        "exchanges": [],
+        "pending_question": None,
+    }
     response = api.post(url, json={})
     assert response.status_code == 200, response.text
     advice = response.json()
@@ -414,3 +421,84 @@ def test_coach_only_speaks_on_the_hero_turn(
     assert refused.status_code == 409 and "pas ton tour" in refused.json()["detail"]
     assert api.post("/simulations/999999/coach", json={}).status_code == 404
     assert fake.requests == []
+
+
+def test_questions_about_the_advice(api: TestClient, db: Session, coach: Any, spot: Any) -> None:
+    alice = db.scalar(select(Player.id).where(Player.pseudo == "Alice"))
+    url = f"/simulations/{spot['id']}/coach"
+    fake = coach(
+        [EQUITY],
+        answer(proposal(alice)),
+        [tool("get_hand", hand_id=spot["hand_id"])],
+        [text("Relancer à 22 bb isole Alice.")],
+        [text("Oui, et 77 bb serait trop.")],
+    )
+    # Sans conseil, il n'y a rien à préciser.
+    early = api.post(f"{url}/questions", json={"question": "Pourquoi ?"})
+    assert early.status_code == 409 and "possibilités" in early.json()["detail"]
+    assert api.post(url, json={}).status_code == 200
+
+    def ask(question: str) -> Any:
+        response = api.post(f"{url}/questions", json={"question": question})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert ask("Pourquoi relancer à 0,44 € ?")["unverified_numbers"] == []
+    refused = fake.requests[-1]["messages"][-1]["content"][0]
+    assert refused["is_error"] and "vraie main" in refused["content"]
+    assert ask("Et plus cher ?")["unverified_numbers"] == ["77"]
+
+    # Le coach reçoit le coup, son conseil et l'échange précédent, sans la suite ni les euros.
+    [asked] = fake.requests[-1]["messages"]
+    assert SIMULATION_PROMPT in fake.requests[-1]["system"]
+    for expected in ("Ah Kd", "Alice a surrelancé.", "à 22 bb ?", "isole Alice"):
+        assert expected in asked["content"]
+    for hidden in ("Qs", "9c", "€", "currency", "result_bb"):
+        assert hidden not in asked["content"]
+
+    # L'échange suit le conseil et reste hors de la revue de la vraie main.
+    questions = ["Pourquoi relancer à 0,44 € ?", "Et plus cher ?"]
+    act(api, spot, "call")
+    shown = api.get(url).json()["exchanges"]
+    assert [(item["step"], item["question"]) for item in shown] == [(8, q) for q in questions]
+    assert api.post(f"{url}/questions", json={"question": "?"}).status_code == 409
+    assert api.get(f"/hands/{spot['hand_id']}/coach").json()["exchanges"] == []
+    api.post(f"/simulations/{spot['id']}/rewind", json={"keep": 8})
+    assert len(api.get(url).json()["exchanges"]) == 2
+
+
+def test_a_pending_question_blocks_another(
+    api: TestClient, db: Session, coach: Any, spot: Any
+) -> None:
+    alice = db.scalar(select(Player.id).where(Player.pseudo == "Alice"))
+    coach([EQUITY], answer(proposal(alice)))
+    url = f"/simulations/{spot['id']}/coach"
+    assert api.post(url, json={}).status_code == 200
+    advice = db.scalars(select(CoachRun)).one()
+    assert advice.result is not None
+    db.add(
+        CoachRun(
+            kind=RunKind.QUESTION,
+            hand_id=spot["hand_id"],
+            simulation_id=spot["id"],
+            question="Et la river ?",
+            model="essai",
+            prompt_version="1",
+            status=RunStatus.RUNNING,
+            started_at=datetime.now(UTC),
+            result={"line": advice.result["line"]},
+        )
+    )
+    db.commit()
+    state = api.get(url).json()
+    assert (state["running"], state["pending_question"]) == (False, "Et la river ?")
+    assert api.get(f"/hands/{spot['hand_id']}/coach").json()["pending_question"] is None
+    assert api.post(f"{url}/questions", json={"question": "?"}).status_code == 409
+    act(api, spot, "call")
+    assert api.get(url).json()["pending_question"] is None
+
+
+def test_euros_in_a_question_become_big_blinds() -> None:
+    assert euros_to_bb("0,15 € ou 10 centimes dans 1.5€, 9 %", 0.02) == (
+        "7,5 bb ou 5 bb dans 75 bb, 9 %"
+    )

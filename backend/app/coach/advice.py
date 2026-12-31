@@ -19,6 +19,7 @@ from app.coach.claude_code import ClaudeCode
 from app.coach.errors import CoachConflict, CoachError
 from app.coach.events import Listener, ignore_events
 from app.coach.numbers import numbers_in, unverified_numbers
+from app.coach.question import Exchange, exchange_of
 from app.coach.review import (
     MAX_CORRECTIONS,
     Move,
@@ -96,23 +97,32 @@ class Advice(BaseModel):
     unverified_numbers: list[str]
 
 
+class SimulationExchange(Exchange):
+    # Nombre d'actions déjà faites au moment de la question.
+    step: int
+
+
 class SimulationCoach(BaseModel):
-    """Conseils valables pour le déroulement actuel, dans l'ordre. Les lire n'appelle pas l'IA."""
+    """Ce qui vaut pour le déroulement actuel, dans l'ordre. Le lire n'appelle pas l'IA."""
 
     advices: list[Advice]
+    # Un conseil se prépare.
     running: bool
+    exchanges: list[SimulationExchange]
+    # Question sur la décision en cours, dont la réponse se prépare.
+    pending_question: str | None
 
 
 SCHEMA = without_titles(Proposal.model_json_schema())
 
 
-def _line(simulation: Simulation) -> list[str]:
+def line_of(simulation: Simulation) -> list[str]:
     """Empreinte de chaque action : un conseil ne vaut que pour les actions qui l'ont précédé."""
     return [f"{move.player_id} {move.type} {move.total}" for move in moves_of(simulation)]
 
 
 def simulation_coach(db: Session, simulation: Simulation) -> SimulationCoach:
-    line = _line(simulation)
+    line = line_of(simulation)
     runs = db.scalars(
         select(CoachRun)
         .where(CoachRun.simulation_id == simulation.id, CoachRun.status == RunStatus.DONE)
@@ -120,24 +130,36 @@ def simulation_coach(db: Session, simulation: Simulation) -> SimulationCoach:
     )
     # Un conseil redemandé au même moment remplace le précédent.
     kept = {}
+    exchanges = []
     for run in runs:
         result = run.result or {}
-        if line[: len(result["line"])] == result["line"]:
-            kept[len(result["line"])] = Advice.model_validate(result["advice"])
+        step = len(result["line"])
+        if line[:step] != result["line"]:
+            continue
+        if run.kind is RunKind.SIMULATION:
+            kept[step] = Advice.model_validate(result["advice"])
+        else:
+            exchanges.append(SimulationExchange(step=step, **exchange_of(run).model_dump()))
+    current = running_run(db, simulation.id)
+    asked = current is not None and current.result == {"line": line}
     return SimulationCoach(
-        advices=[kept[step] for step in sorted(kept)], running=_is_running(db, simulation.id)
+        advices=[kept[step] for step in sorted(kept)],
+        running=current is not None and current.kind is RunKind.SIMULATION,
+        exchanges=exchanges,
+        pending_question=current.question if current is not None and asked else None,
     )
 
 
-def _is_running(db: Session, simulation_id: int) -> bool:
+def running_run(db: Session, simulation_id: int) -> CoachRun | None:
+    """Conseil ou réponse qui se prépare : un seul à la fois par simulation."""
     # Au-delà, la demande a été interrompue sans pouvoir le noter.
     recent = datetime.now(UTC) - timedelta(seconds=2 * MAX_SECONDS)
-    running = select(CoachRun.id).where(
+    running = select(CoachRun).where(
         CoachRun.simulation_id == simulation_id,
         CoachRun.status == RunStatus.RUNNING,
         CoachRun.started_at > recent,
     )
-    return db.scalar(running.limit(1)) is not None
+    return db.scalar(running.order_by(CoachRun.id.desc()).limit(1))
 
 
 def advise(
@@ -147,13 +169,13 @@ def advise(
     simulation = find_simulation(db, simulation_id)
     if simulation is None:
         return None
-    detail, line = describe_simulation(db, simulation), _line(simulation)
+    detail, line = describe_simulation(db, simulation), line_of(simulation)
     turn = detail.turn
     if turn is None:
         raise CoachConflict("La main est terminée : il n'y a plus de décision à prendre.")
     if not turn.is_hero:
         raise CoachConflict("Ce n'est pas ton tour : valide d'abord l'action de l'adversaire.")
-    if _is_running(db, simulation.id):
+    if running_run(db, simulation.id):
         raise CoachConflict("Le coach réfléchit déjà à cette simulation.")
 
     with (
@@ -166,7 +188,7 @@ def advise(
         ) as run,
         Conversation(client, db, run, SCHEMA, listener, SIMULATION_PROMPT) as conversation,
     ):
-        shown = _shown(detail)
+        shown = shown_to_coach(detail)
         text = conversation.ask(
             "Coup simulé en cours, au tour du héros. turn donne les actions permises, le montant "
             "à payer et required_equity, l'equity nécessaire pour payer, en %, déjà calculée. "
@@ -200,7 +222,7 @@ def advise(
     return advice
 
 
-def _shown(detail: SimulationDetail) -> dict[str, object]:
+def shown_to_coach(detail: SimulationDetail) -> dict[str, object]:
     """Ce que le modèle reçoit : rien de la fin du coup, ni de la vraie main."""
     shown = detail.model_dump(
         mode="json",
