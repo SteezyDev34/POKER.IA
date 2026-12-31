@@ -14,7 +14,7 @@ import {
 } from "@/lib/api";
 import { describeAction, STREET_NAMES } from "@/lib/format";
 import { isForced } from "@/lib/replay";
-import { nextButton, simulationFrame } from "@/lib/simulation";
+import { canChangeBoard, nextButton, simulationFrame } from "@/lib/simulation";
 import { useApi } from "@/lib/use-api";
 import { AdvicePanel } from "./advice-panel";
 import { Chat } from "./chat";
@@ -98,7 +98,9 @@ function Play({ initial }: { initial: Simulation }) {
     <div className="stack">
       <div className="review-header">
         <Link href="/simulateur">← Simulateur</Link>
-        <h1>{simulation.mode === "deal" ? "Nouvelle donne" : "Coup rejoué"}</h1>
+        <h1>
+          {simulation.title ?? (simulation.mode === "deal" ? "Nouvelle donne" : "Coup rejoué")}
+        </h1>
         <span className="badge neutral">Simulation</span>
         <Link href={`/mains/${simulation.hand_id}`}>Main d&apos;origine</Link>
         {simulation.finished && <Result value={hero.result_bb} />}
@@ -123,7 +125,24 @@ function Play({ initial }: { initial: Simulation }) {
                 onPlay={play}
               />
             )}
+            {simulation.needs_board && (
+              <BoardChoice
+                title="Quel board ?"
+                simulation={simulation}
+                busy={busy}
+                onChoose={(index) => change("board", { index })}
+              />
+            )}
             {simulation.finished && <Ending simulation={simulation} />}
+            {canChangeBoard(simulation) && (
+              <BoardChoice
+                title="Rejouer avec un autre board"
+                simulation={simulation}
+                random
+                busy={busy}
+                onChoose={(index) => change("board", { index })}
+              />
+            )}
             {error && <Notice tone="error">{money.text(error)}</Notice>}
             <div className="replay-controls">
               <button
@@ -202,6 +221,43 @@ function Play({ initial }: { initial: Simulation }) {
             />
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface BoardChoiceProps {
+  title: string;
+  simulation: Simulation;
+  /** Propose aussi un board au hasard. */
+  random?: boolean;
+  busy: boolean;
+  /** Null : au hasard. */
+  onChoose: (index: number | null) => void;
+}
+
+/** Boards préparés, par leur nom : leurs cartes restent cachées jusqu'au flop. */
+function BoardChoice({ title, simulation, random = false, busy, onChoose }: BoardChoiceProps) {
+  return (
+    <div className="turn-panel">
+      <p className="turn-title">
+        <b>{title}</b>
+        {random && <span className="muted"> Mêmes cartes, mêmes actions préflop.</span>}
+      </p>
+      <div className="turn-actions">
+        {simulation.boards.map(
+          (label, index) =>
+            index !== simulation.board_index && (
+              <button key={label} type="button" onClick={() => onChoose(index)} disabled={busy}>
+                {label}
+              </button>
+            ),
+        )}
+        {random && (
+          <button type="button" onClick={() => onChoose(null)} disabled={busy}>
+            Au hasard
+          </button>
+        )}
       </div>
     </div>
   );

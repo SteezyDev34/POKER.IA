@@ -24,6 +24,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -232,11 +233,33 @@ class Simulation(Base):
     button_seat: Mapped[int] = mapped_column(SmallInteger)
     # Joueurs avec leurs cartes, y compris celles que l'interface et le coach ne voient pas encore.
     players: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # Nom de l'exercice d'où vient la donne.
+    title: Mapped[str | None] = mapped_column(Text)
+    # Boards préparés : nom et cinq cartes de chacun. Vide hors d'un exercice.
+    boards: Mapped[list[dict[str, str]]] = mapped_column(JSONB, server_default=text("'[]'"))
     # Les cinq cartes, tirées dès le début : revenir en arrière ne change pas la suite.
+    # Vide tant qu'aucun des boards préparés n'a été choisi.
     board: Mapped[str] = mapped_column(String(14))
     actions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     # Nombre d'actions posées au départ, qu'on ne peut pas annuler.
     start: Mapped[int] = mapped_column(SmallInteger)
+
+
+class Exercise(Base):
+    """Donne préparée à l'avance dans le simulateur, à lancer autant de fois que voulu."""
+
+    __tablename__ = "exercises"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    # Main importée d'où viennent les joueurs.
+    hand_id: Mapped[int] = mapped_column(ForeignKey("hands.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    button_seat: Mapped[int] = mapped_column(SmallInteger)
+    # Cartes du héros. Ce qui manque est tiré au hasard à chaque lancement, comme pour les boards.
+    cards: Mapped[str] = mapped_column(String(5))
+    # Nom et cartes de chaque board ; une carte vide est à tirer.
+    boards: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
 
 
 class CoachProvider(enum.StrEnum):

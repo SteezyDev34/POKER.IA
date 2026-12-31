@@ -320,6 +320,125 @@ def test_board_is_chosen_before_the_deal(api: TestClient, db: Session, coach: An
     assert api.post(url, json={"mode": "replay", "board": ["Ks"]}).status_code == 409
 
 
+def prepare(api: TestClient, hand_id: int, *boards: Any, **changes: Any) -> Any:
+    body = {
+        "name": "Top paire au flop",
+        "button_seat": 6,
+        "cards": "As Kd",
+        "boards": [{"label": label, "cards": cards} for label, cards in boards],
+    } | changes
+    return api.post(f"/hands/{hand_id}/exercises", json=body)
+
+
+def call_down(api: TestClient, state: Any, until: str | None = None) -> Any:
+    """Tout le monde paie ou checke, jusqu'à une street ou jusqu'à ce qu'il faille s'arrêter."""
+    while state["turn"] and state["street"] != until:
+        state = act(api, state, "check" if state["turn"]["can_check"] else "call")
+    return state
+
+
+DRY, WET = ("Sec", ["Ks", "7c", "2h"]), ("Tirages", ["Ks", "Qh", "Jh", "Th", "2h"])
+
+
+def test_exercise_reveals_its_board_street_by_street(
+    api: TestClient, db: Session, coach: Any
+) -> None:
+    hand_id = add_hand(api, db, make_hand(SHOWDOWN))
+    exercise = prepare(api, hand_id, DRY, WET).json()
+    assert (exercise["name"], exercise["boards"]) == ("Top paire au flop", 2)
+    listed = api.get("/exercises")
+    assert listed.json() == [exercise]
+    assert "Ks" not in listed.text and "As" not in listed.text and "Sec" not in listed.text
+
+    launch = f"/exercises/{exercise['id']}/simulations"
+    for _ in range(5):
+        saved = api.post(launch).json()
+        row = db.get_one(Simulation, saved["id"])
+        held = {card for player in row.players for card in player["cards"].split()}
+        assert len(held) == 12
+        for board, (_, wanted) in zip(row.boards, (DRY, WET), strict=True):
+            cards = board["cards"].split()
+            assert cards[: len(wanted)] == wanted and len(set(cards)) == 5
+            assert not held & set(cards)
+
+    state = api.post(launch).json()
+    assert (state["title"], state["boards"]) == ("Top paire au flop", ["Sec", "Tirages"])
+    assert hero(state)["cards"] == "As Kd" and "Ks" not in json.dumps(state)
+    # Les noms des boards et de l'exercice ne partent pas au coach : ils dévoilent la suite.
+    while not state["turn"]["is_hero"]:
+        state = act(api, state, "call")
+    fake = coach(answer(proposal(None)))
+    api.post(f"/simulations/{state['id']}/coach", json={})
+    sent = fake.requests[0]["messages"][0]["content"]
+    assert not any(word in sent for word in ("Sec", "Tirages", "Top paire", "Ks"))
+
+    # Le flop arrive : rien ne se joue avant d'avoir choisi.
+    state = call_down(api, state)
+    assert state["needs_board"] and not state["finished"] and state["board"] == ""
+    url = f"/simulations/{state['id']}"
+    step = {"step": len(state["actions"]), "type": "check"}
+    assert api.post(f"{url}/actions", json=step).status_code == 409
+    assert api.post(f"{url}/board", json={"index": 2}).status_code == 409
+    chosen = api.post(f"{url}/board", json={"index": 1}).json()
+    assert (chosen["id"], chosen["board"], chosen["board_index"]) == (state["id"], "Ks Qh Jh", 1)
+    assert "Th" not in json.dumps(chosen)
+    done = call_down(api, chosen)
+    assert done["finished"] and done["board"] == "Ks Qh Jh Th 2h"
+
+    # Avec un autre board : mêmes cartes, mêmes actions préflop, et la première partie reste.
+    again = api.post(f"{url}/board", json={"index": 0}).json()
+    assert again["id"] != done["id"] and again["board"] == "Ks 7c 2h"
+    assert again["actions"] == state["actions"] and hero(again)["cards"] == "As Kd"
+    before, after = (db.get_one(Simulation, item["id"]) for item in (done, again))
+    assert before.players == after.players
+    assert api.get(url).json() == done
+    drawn = api.post(f"{url}/board", json={}).json()
+    assert drawn["board"] and drawn["street"] == "flop"
+
+    # Supprimer l'exercice garde ce qui a été joué.
+    assert api.delete(f"/exercises/{exercise['id']}").status_code == 204
+    assert api.post(launch).status_code == 404 and api.get("/exercises").json() == []
+    assert api.get(url).json()["title"] == "Top paire au flop"
+
+
+def test_all_in_before_the_flop_waits_for_the_board(api: TestClient, db: Session) -> None:
+    hand_id = add_hand(api, db, make_hand(SHOWDOWN))
+    exercise = prepare(api, hand_id, DRY, WET).json()
+    state = api.post(f"/exercises/{exercise['id']}/simulations").json()
+    state = act(api, state, "raise", state["turn"]["max_total_bb"])
+    while state["turn"]:
+        state = act(api, state, "call" if len(state["actions"]) == 3 else "fold")
+    assert state["needs_board"] and not state["finished"] and not state["showdown"]
+    assert sum(player["cards"] is not None for player in state["players"]) == 1
+    listed = api.get("/simulations").json()[0]
+    assert (listed["finished"], listed["title"]) == (False, "Top paire au flop")
+    state = api.post(f"/simulations/{state['id']}/board", json={"index": 0}).json()
+    assert state["showdown"] and len(state["board"].split()) == 5
+
+
+def test_exercise_with_one_board_and_refusals(api: TestClient, db: Session) -> None:
+    hand_id = add_hand(api, db, make_hand(SHOWDOWN))
+    exercise = prepare(api, hand_id, DRY, cards=None).json()
+    state = api.post(f"/exercises/{exercise['id']}/simulations").json()
+    board = f"/simulations/{state['id']}/board"
+    assert api.post(board, json={}).status_code == 409
+    state = call_down(api, state, until="flop")
+    assert state["board"] == "Ks 7c 2h" and not state["needs_board"]
+
+    for wrong in (
+        prepare(api, hand_id),
+        prepare(api, hand_id, DRY, DRY),
+        prepare(api, hand_id, ("Doublon", ["As"])),
+        prepare(api, hand_id, DRY, button_seat=9),
+        prepare(api, hand_id, *((f"Board {n}", []) for n in range(7))),
+    ):
+        assert wrong.status_code == 409, wrong.text
+    assert prepare(api, hand_id, DRY, name=" ").status_code == 422
+    assert prepare(api, 999_999, DRY).status_code == 404
+    real = simulate(api, hand_id, actions=8)
+    assert api.post(f"/simulations/{real['id']}/board", json={}).status_code == 409
+
+
 def test_rewind_brings_back_the_same_cards(api: TestClient, db: Session) -> None:
     start = simulate(api, add_hand(api, db, make_hand(SHOWDOWN)), "deal")
     states = [start]

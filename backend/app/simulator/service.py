@@ -4,6 +4,7 @@ import random
 from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
+from typing import Any, NamedTuple
 
 import eval7
 from pydantic import BaseModel
@@ -20,6 +21,12 @@ from app.simulator.engine import PRECISION, IllegalAction, Move, Seat, Table, se
 
 # Flop, turn et river dans l'ordre. None : carte à tirer au hasard.
 Board = Sequence[str | None]
+
+
+class PreparedBoard(NamedTuple):
+    label: str
+    cards: Board
+
 
 BOARD_CARDS = {Street.PREFLOP: 0, Street.FLOP: 3, Street.TURN: 4, Street.RIVER: 5}
 RAISE_SIZES = (("×2,5", Decimal("2.5")), ("×3", Decimal(3)), ("×4", Decimal(4)))
@@ -87,6 +94,12 @@ class SimulationDetail(BaseModel):
     street: Street
     # Cartes communes visibles.
     board: str
+    # Exercice : son nom, les noms des boards préparés et le rang de celui qui se joue.
+    title: str | None
+    boards: list[str]
+    board_index: int | None
+    # Le flop arrive : il faut choisir un des boards préparés.
+    needs_board: bool
     pot_bb: float
     seats: list[SeatState]
     turn: Turn | None
@@ -105,6 +118,8 @@ class SimulationSummary(BaseModel):
     cards: str
     board: str
     finished: bool
+    # Nom de l'exercice d'où vient la donne.
+    title: str | None
 
 
 def create_simulation(
@@ -139,7 +154,8 @@ def create_simulation(
             # Siège du bouton vide : le dernier joueur avant les blindes en joue le rôle.
             before = [seat for seat in occupied if seat <= row.button_seat]
             button_seat = before[-1] if before else occupied[-1]
-        return _deal(db, row, button_seat, cards, board)
+        held, slots = check_cards(cards, board)
+        return deal(db, row, button_seat, held, [PreparedBoard("", slots)])
     if not (cards is None and button_seat is None and board is None):
         raise IllegalAction("Pour choisir les cartes ou le bouton, lance une nouvelle donne.")
 
@@ -158,7 +174,14 @@ def create_simulation(
     kept = moves[: max(played, forced)]
     known = {player.player_id: player.cartes for player in row.players if player.cartes}
     simulation = _add(
-        db, row, mode, row.button_seat, _positions(row), kept, known, [*row.board.split()]
+        db,
+        row,
+        mode,
+        row.button_seat,
+        _positions(row),
+        kept,
+        known,
+        [PreparedBoard("", row.board.split())],
     )
     if _table(simulation).to_act is None:
         raise IllegalAction("Le coup est déjà fini à ce moment : reviens plus tôt dans la main.")
@@ -181,7 +204,9 @@ def next_deal(
         occupied = sorted(player["seat"] for player in simulation.players)
         after = [seat for seat in occupied if seat > simulation.button_seat]
         button_seat = after[0] if after else occupied[0]
-    return _deal(db, db.get_one(Hand, simulation.hand_id), button_seat, cards, board)
+    held, slots = check_cards(cards, board)
+    hand = db.get_one(Hand, simulation.hand_id)
+    return deal(db, hand, button_seat, held, [PreparedBoard("", slots)])
 
 
 def _chosen(cards: str) -> list[str]:
@@ -192,12 +217,13 @@ def _chosen(cards: str) -> list[str]:
     return list(chosen)
 
 
-def _deal(
-    db: Session, hand: Hand, button: int, cards: str | None, board: Board | None
-) -> Simulation:
+def check_cards(cards: str | None, board: Board | None) -> tuple[list[str], list[str | None]]:
+    """Vérifie les cartes choisies et rend celles du héros, puis celles du board.
+
+    Le board se choisit avant la donne seulement : saisi au fil du coup, il ferait du simulateur
+    une aide en temps réel.
+    """
     held = [] if cards is None else _chosen(cards)
-    # Le board se choisit avant la donne seulement : saisi au fil du coup, il ferait du simulateur
-    # une aide en temps réel.
     common = [None if card is None else _chosen(card) for card in board or []]
     if (cards is not None and not 1 <= len(held) <= 2) or len(common) > 5:
         raise IllegalAction("Choisis au plus deux cartes pour toi et cinq pour le board.")
@@ -207,6 +233,18 @@ def _deal(
     picked = [*held, *(card for card in slots if card)]
     if len(set(picked)) != len(picked):
         raise IllegalAction("La même carte est choisie deux fois.")
+    return held, slots
+
+
+def deal(
+    db: Session,
+    hand: Hand,
+    button: int,
+    held: list[str],
+    boards: Sequence[PreparedBoard],
+    title: str | None = None,
+) -> Simulation:
+    """Distribue une nouvelle donne. Avec plusieurs boards, il faudra en choisir un au flop."""
     hero = next(player.player_id for player in hand.players if player.est_heros)
     known = {hero: " ".join(held)} if held else {}
     seats = {player.seat: player for player in hand.players}
@@ -243,7 +281,7 @@ def _deal(
     except HandError as error:
         raise IllegalAction(f"Donne impossible : {error}.") from error
     positions = {seats[seat].player_id: position for seat, position in by_seat.items()}
-    simulation = _add(db, hand, SimulationMode.DEAL, button, positions, moves, known, slots)
+    simulation = _add(db, hand, SimulationMode.DEAL, button, positions, moves, known, boards, title)
     db.commit()
     return simulation
 
@@ -260,14 +298,19 @@ def _add(
     positions: dict[int, str],
     moves: list[Move],
     known: dict[int, str],
-    board: Board,
+    boards: Sequence[PreparedBoard],
+    title: str | None = None,
 ) -> Simulation:
     """Tire les cartes inconnues et enregistre la simulation, sans la valider."""
-    used = {*board, *(card for cards in known.values() for card in cards.split())}
-    deck = [rank + suit for rank in RANKS for suit in SUITS if rank + suit not in used]
-    random.SystemRandom().shuffle(deck)
+    # Aucun joueur ne reçoit une carte d'un des boards.
+    deck = _shuffled(
+        {
+            *(card for board in boards for card in board.cards if card),
+            *(card for cards in known.values() for card in cards.split()),
+        }
+    )
 
-    def described(player: HandPlayer) -> dict[str, object]:
+    def described(player: HandPlayer) -> dict[str, Any]:
         cards = known.get(player.player_id, "").split()
         real = len(cards) == 2 and mode is SimulationMode.REPLAY
         while len(cards) < 2:
@@ -284,18 +327,78 @@ def _add(
         }
 
     players = [described(player) for player in hand.players]
+    complete = [{"label": board.label, "cards": _fill(board.cards, players)} for board in boards]
     simulation = Simulation(
         hand_id=hand.id,
         mode=mode,
         button_seat=button,
         players=players,
-        board=" ".join(card or deck.pop() for card in [*board, *[None] * (5 - len(board))]),
+        title=title,
+        boards=[] if title is None else complete,
+        board=complete[0]["cards"] if len(complete) == 1 else "",
         actions=[move.model_dump(mode="json") for move in moves],
         start=len(moves),
     )
     db.add(simulation)
     db.flush()
     return simulation
+
+
+def _shuffled(used: set[str]) -> list[str]:
+    deck = [rank + suit for rank in RANKS for suit in SUITS if rank + suit not in used]
+    random.SystemRandom().shuffle(deck)
+    return deck
+
+
+def _fill(board: Board, players: list[dict[str, Any]]) -> str:
+    """Complète un board au hasard, sans les cartes des joueurs."""
+    held = {card for player in players for card in player["cards"].split()}
+    deck = _shuffled({*held, *(card for card in board if card)})
+    return " ".join(card or deck.pop() for card in [*board, *[None] * (5 - len(board))])
+
+
+def choose_board(db: Session, simulation: Simulation, index: int | None) -> Simulation:
+    """Choisit un des boards préparés, par son rang, quand le flop arrive.
+
+    Si le board est déjà connu, rejoue le coup avec un autre à partir du flop, dans une nouvelle
+    simulation : les conseils déjà donnés ne valent pas pour lui. None : un board au hasard. Les
+    cartes d'un nouveau board ne se saisissent pas ici, sinon l'outil servirait pendant une partie.
+    """
+    if index is not None and not 0 <= index < len(simulation.boards):
+        raise IllegalAction("Ce board n'a pas été préparé.")
+    if simulation.mode is not SimulationMode.DEAL:
+        raise IllegalAction("Le board d'un vrai coup ne change pas.")
+    table = _table(simulation)
+    if table.street is Street.PREFLOP:
+        raise IllegalAction("Le coup n'est pas allé jusqu'au flop.")
+    if index is None:
+        board = _fill([], simulation.players)
+    else:
+        board = simulation.boards[index]["cards"]
+    if not simulation.board:
+        simulation.board = board
+        db.commit()
+        return simulation
+    again = Simulation(
+        hand_id=simulation.hand_id,
+        mode=simulation.mode,
+        button_seat=simulation.button_seat,
+        players=simulation.players,
+        title=simulation.title,
+        boards=simulation.boards,
+        board=board,
+        actions=[
+            action for action in simulation.actions if action["street"] == Street.PREFLOP.value
+        ],
+        start=simulation.start,
+    )
+    db.add(again)
+    db.commit()
+    return again
+
+
+def _needs_board(simulation: Simulation, table: Table) -> bool:
+    return not simulation.board and table.street is not Street.PREFLOP
 
 
 def find_simulation(db: Session, simulation_id: int, lock: bool = False) -> Simulation | None:
@@ -309,7 +412,10 @@ def play(
     db: Session, simulation: Simulation, kind: ActionType, total: Decimal | None = None
 ) -> None:
     """Valide l'action du joueur dont c'est le tour."""
-    move = _table(simulation).play(kind, total)
+    table = _table(simulation)
+    if _needs_board(simulation, table):
+        raise IllegalAction("Choisis d'abord le board.")
+    move = table.play(kind, total)
     simulation.actions = [*simulation.actions, move.model_dump(mode="json")]
     db.commit()
 
@@ -426,11 +532,14 @@ def hero_of(simulation: Simulation) -> int:
 def describe_simulation(db: Session, simulation: Simulation) -> SimulationDetail:
     hand = db.get_one(Hand, simulation.hand_id)
     table, actions = _run(simulation)
+    # En attente d'un board : la suite, même un abattage, reste à venir.
+    waiting = _needs_board(simulation, table)
+    finished, showdown = table.finished and not waiting, table.showdown and not waiting
     board = simulation.board.split()[: BOARD_CARDS[table.street]]
     results = dict.fromkeys(table.order, Decimal(0))
-    if table.finished:
+    if finished:
         strengths = {}
-        if table.showdown:
+        if showdown:
             strengths = {
                 player["player_id"]: eval7.evaluate(
                     [eval7.Card(card) for card in [*player["cards"].split(), *board]]
@@ -456,8 +565,7 @@ def describe_simulation(db: Session, simulation: Simulation) -> SimulationDetail
                 | {
                     "result_bb": results[player["player_id"]],
                     "cards": player["cards"]
-                    if player["is_hero"]
-                    or (table.showdown and player["player_id"] not in table.folded)
+                    if player["is_hero"] or (showdown and player["player_id"] not in table.folded)
                     else None,
                 }
             )
@@ -465,8 +573,19 @@ def describe_simulation(db: Session, simulation: Simulation) -> SimulationDetail
         ],
         actions=actions,
         start=simulation.start,
-        street=table.street,
+        street=Street.PREFLOP if waiting else table.street,
         board=" ".join(board),
+        title=simulation.title,
+        boards=[prepared["label"] for prepared in simulation.boards],
+        board_index=next(
+            (
+                index
+                for index, prepared in enumerate(simulation.boards)
+                if prepared["cards"] == simulation.board
+            ),
+            None,
+        ),
+        needs_board=waiting,
         pot_bb=table.pot,
         seats=[
             SeatState(
@@ -477,9 +596,11 @@ def describe_simulation(db: Session, simulation: Simulation) -> SimulationDetail
             )
             for player in table.order
         ],
-        turn=None if table.to_act is None else _turn(table, hero_of(simulation), hand.big_blind),
-        finished=table.finished,
-        showdown=table.showdown,
+        turn=None
+        if waiting or table.to_act is None
+        else _turn(table, hero_of(simulation), hand.big_blind),
+        finished=finished,
+        showdown=showdown,
     )
 
 
@@ -506,7 +627,8 @@ def list_simulations(db: Session, limit: int) -> list[SimulationSummary]:
                 position=hero["position"],
                 cards=hero["cards"],
                 board=" ".join(simulation.board.split()[: BOARD_CARDS[table.street]]),
-                finished=table.finished,
+                finished=table.finished and not _needs_board(simulation, table),
+                title=simulation.title,
             )
         )
     return found

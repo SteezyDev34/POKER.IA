@@ -243,6 +243,11 @@ def shown_to_coach(detail: SimulationDetail) -> dict[str, object]:
             # Le coach raisonne en bb : la conversion se fait à l'affichage.
             "big_blind": True,
             "currency": True,
+            # Le nom d'un exercice ou de ses boards peut dévoiler la suite.
+            "title": True,
+            "boards": True,
+            "board_index": True,
+            "needs_board": True,
             "start": True,
             "finished": True,
             "showdown": True,

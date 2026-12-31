@@ -24,6 +24,10 @@ export function simulationFrame(simulation: Simulation): Frame {
   };
 }
 
+/** Le coup est allé jusqu'au flop : il peut se rejouer avec un autre board. */
+export const canChangeBoard = ({ mode, finished, board }: Simulation) =>
+  mode === "deal" && finished && board !== "";
+
 /** Siège du bouton à la donne suivante : le prochain joueur de la table. */
 export function nextButton({ players, button_seat }: Pick<Simulation, "players" | "button_seat">) {
   const seats = players.map((player) => player.seat).sort((a, b) => a - b);

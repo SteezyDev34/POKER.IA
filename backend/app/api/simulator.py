@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.api.coach import FAILURES, STREAMED, ClientDep, QuestionText, failure_code, follow_work
 from app.api.hands import NOT_FOUND, Id
@@ -15,9 +15,17 @@ from app.db.models import Simulation, SimulationMode
 from app.db.session import SessionDep, SessionFactoryDep
 from app.parsers.model import ActionType
 from app.simulator.engine import IllegalAction
+from app.simulator.exercises import (
+    ExerciseSummary,
+    create_exercise,
+    delete_exercise,
+    list_exercises,
+    start_exercise,
+)
 from app.simulator.service import (
     SimulationDetail,
     SimulationSummary,
+    choose_board,
     create_simulation,
     describe_simulation,
     find_simulation,
@@ -65,6 +73,25 @@ class PlayRequest(BaseModel):
     type: ActionType
     # Mise totale sur la street, pour miser ou relancer.
     total_bb: Decimal | None = Field(None, gt=0, lt=100_000_000)
+
+
+class BoardRequest(BaseModel):
+    # Rang du board parmi ceux préparés. Vide : au hasard.
+    index: int | None = Field(None, ge=0)
+
+
+class BoardPreparation(BaseModel):
+    # Visible au moment de choisir le board.
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    cards: BoardChoice = None
+
+
+class ExerciseRequest(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    button_seat: int
+    # Tes cartes. Ce qui manque est tiré au hasard à chaque lancement.
+    cards: str | None = Field(None, max_length=10)
+    boards: list[BoardPreparation]
 
 
 class RewindRequest(BaseModel):
@@ -158,6 +185,58 @@ def deal_next(db: SessionDep, simulation_id: Id, request: DealRequest) -> Simula
         return describe_simulation(db, dealt)
     except IllegalAction as error:
         raise _refused(error) from error
+
+
+@router.post("/simulations/{simulation_id}/board", responses=NOT_FOUND | REFUSED)
+def pick_board(db: SessionDep, simulation_id: Id, request: BoardRequest) -> SimulationDetail:
+    """Choisit un board préparé au flop, ou rejoue le coup avec un autre à partir du flop."""
+    simulation = _find(db, simulation_id, lock=True)
+    try:
+        return describe_simulation(db, choose_board(db, simulation, request.index))
+    except IllegalAction as error:
+        raise _refused(error) from error
+
+
+@router.get("/exercises")
+def read_exercises(db: SessionDep) -> list[ExerciseSummary]:
+    """Exercices préparés, sans leurs cartes."""
+    return list_exercises(db)
+
+
+@router.post("/hands/{hand_id}/exercises", responses=NOT_FOUND | REFUSED)
+def prepare_exercise(db: SessionDep, hand_id: Id, request: ExerciseRequest) -> ExerciseSummary:
+    """Prépare une donne à lancer plus tard, avec un ou plusieurs boards."""
+    boards = [(board.label, board.cards or []) for board in request.boards]
+    try:
+        exercise = create_exercise(
+            db, hand_id, request.name, request.button_seat, request.cards, boards
+        )
+    except IllegalAction as error:
+        raise _refused(error) from error
+    if exercise is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
+    return exercise
+
+
+@router.delete(
+    "/exercises/{exercise_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND
+)
+def remove_exercise(db: SessionDep, exercise_id: Id) -> None:
+    """Supprime l'exercice. Les simulations déjà lancées restent."""
+    if not delete_exercise(db, exercise_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Exercice introuvable.")
+
+
+@router.post("/exercises/{exercise_id}/simulations", responses=NOT_FOUND | REFUSED)
+def launch_exercise(db: SessionDep, exercise_id: Id) -> SimulationDetail:
+    """Lance l'exercice depuis le début."""
+    try:
+        simulation = start_exercise(db, exercise_id)
+    except IllegalAction as error:
+        raise _refused(error) from error
+    if simulation is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Exercice introuvable.")
+    return describe_simulation(db, simulation)
 
 
 @router.get("/simulations/{simulation_id}/coach", responses=NOT_FOUND)

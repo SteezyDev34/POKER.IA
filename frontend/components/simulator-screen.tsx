@@ -5,6 +5,7 @@ import type { HandPage, SimulationSummary } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { Cards } from "./cards";
+import { ExerciseList } from "./exercise-list";
 import { Notice } from "./notice";
 import { StartSimulation } from "./start-simulation";
 
@@ -15,6 +16,7 @@ export function SimulatorScreen() {
   return (
     <div className="stack">
       <h1>Simulateur</h1>
+      <ExerciseList />
       <section className="card">
         <h2>Choisir une main de ton historique</h2>
         <p>
@@ -23,8 +25,7 @@ export function SimulatorScreen() {
         </p>
         <p className="muted">
           « Rejouer ce coup » garde tes cartes et le board de la vraie main. « Nouvelle donne »
-          te laisse choisir
-          tes deux cartes, ou les tire au hasard.
+          te laisse choisir les cartes et le bouton, ou les tire au hasard.
         </p>
         {hands.error && <Notice tone="error">{hands.error}</Notice>}
         {playable?.length === 0 && (
@@ -60,11 +61,23 @@ export function SimulatorScreen() {
                 <Link href={`/simulateur/${simulation.id}`}>
                   {formatDate(simulation.created_at)}
                 </Link>
-                <b>{simulation.position}</b>
-                <Cards cards={simulation.cards} />
-                {simulation.board && <Cards cards={simulation.board} />}
+                {simulation.title ? (
+                  // Les cartes dévoileraient l'exercice à qui ne l'a pas encore fait.
+                  <b>{simulation.title}</b>
+                ) : (
+                  <>
+                    <b>{simulation.position}</b>
+                    <Cards cards={simulation.cards} />
+                    {simulation.board && <Cards cards={simulation.board} />}
+                  </>
+                )}
                 <span className="muted">
-                  {simulation.mode === "deal" ? "Nouvelle donne" : "Coup rejoué"} ·{" "}
+                  {simulation.title
+                    ? "Exercice"
+                    : simulation.mode === "deal"
+                      ? "Nouvelle donne"
+                      : "Coup rejoué"}{" "}
+                  ·{" "}
                   {simulation.finished ? "terminée" : "en cours"}
                 </span>
               </li>
