@@ -89,6 +89,12 @@ export function statValue(stat: Stat, value: number | null) {
   return stat === "aggression" ? number.format(value) : `${Math.round(value)} %`;
 }
 
+/** « 20 à 28 % », ou « 2 à 3,5 » pour l'agressivité, qui est un rapport. */
+export const formatRange = (stat: Stat, low: number, high: number) =>
+  stat === "aggression"
+    ? `${number.format(low)} à ${number.format(high)}`
+    : `${Math.round(low)} à ${Math.round(high)} %`;
+
 /** « 18 à 25 % », « moins de 15 % » : ce qu'un style demande pour une stat en %. */
 export function describeLimits(limits?: StyleLimits) {
   if (!limits) return "–";
@@ -100,7 +106,7 @@ export function describeLimits(limits?: StyleLimits) {
 }
 
 /** Nombre de cas derrière la stat, seul moyen de savoir ce qu'elle vaut. */
-export const statSample = (stat: Stat, { made, chances }: ProfileStat) =>
+export const statSample = (stat: Stat, { made, chances }: Pick<ProfileStat, "made" | "chances">) =>
   stat === "aggression" ? `${made} / ${chances} suivis` : `${made} / ${chances}`;
 
 export const TOOL_STEPS: Record<string, string> = {
@@ -109,6 +115,7 @@ export const TOOL_STEPS: Record<string, string> = {
   pot_odds: "Calcule la cote du pot",
   get_range: "Cherche une range de référence",
   get_player_profile: "Regarde le profil du joueur",
+  get_average_opponent: "Regarde le profil moyen de tes adversaires",
   get_session_profile: "Compare sa session à ses habitudes",
   get_session_hands: "Relit ses mains précédentes",
   search_knowledge: "Cherche dans les formations",

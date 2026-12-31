@@ -262,6 +262,41 @@ export const GLOSSARY = {
     use: "Elle donne un style plus juste dès les premières mains, sans sauter d'un profil à l'autre.",
     related: ["sample", "confidence", "play-style"],
   },
+  "average-opponent": {
+    name: "Adversaire moyen",
+    subtitle: "profil de la population",
+    short: "Tous tes adversaires réunis, comme s'ils n'étaient qu'un seul joueur.",
+    details: [
+      "Sur un site très fréquenté, tu recroises rarement les mêmes joueurs. Tu n'as donc que quelques mains sur chacun, mais beaucoup sur l'ensemble.",
+      "Un joueur avec qui tu as passé des heures pèse plus dans la moyenne qu'un joueur croisé deux fois.",
+    ],
+    counted: "Toutes les mains de tes adversaires, sans les tiennes. Une tendance n'est signalée qu'avec au moins 50 occasions, 10 joueurs, et une fourchette entièrement hors du repère.",
+    use: "Contre un inconnu, c'est la meilleure information disponible. S'ils paient trop en moyenne, tu bluffes moins ; s'ils se couchent trop, tu mises plus souvent. Dès qu'un joueur montre autre chose, fie-toi à lui.",
+    related: ["likely-range", "regular", "play-style"],
+  },
+  "likely-range": {
+    name: "Fourchette",
+    subtitle: "intervalle à 95 %",
+    short: "Là où se trouve sans doute la vraie moyenne. Plus elle est étroite, plus le chiffre est fiable.",
+    details: [
+      "Exemple : « 35 %, fourchette 30 à 41 % » veut dire que la vraie moyenne de tes adversaires est très probablement entre 30 et 41 %.",
+      "Elle se resserre avec le nombre de mains, mais aussi avec le nombre de joueurs différents : 100 mains d'un seul joueur ne disent presque rien des autres.",
+    ],
+    counted: "Intervalle de Wilson à 95 %, élargi quand les joueurs diffèrent beaucoup entre eux.",
+    use: "Elle évite d'adapter ton jeu à un chiffre dû au hasard. Si elle déborde sur le repère, attends d'avoir plus de mains.",
+    related: ["sample", "margin", "average-opponent"],
+  },
+  regular: {
+    name: "Habitué",
+    subtitle: "« regular », « reg »",
+    short: "Un joueur que tu croises souvent. Ici, à partir de 100 mains avec toi.",
+    details: [
+      "Avec 100 mains, son VPIP et son PFR commencent à être parlants. Les autres stats, comme le 3-bet, en demandent bien plus.",
+    ],
+    counted: "Mains où vous avez tous les deux reçu des cartes, du joueur le plus croisé au moins croisé.",
+    use: "Ce sont les seuls adversaires pour lesquels un profil personnel vaut mieux que l'adversaire moyen.",
+    related: ["average-opponent", "play-style", "confidence"],
+  },
   streets: {
     name: "Préflop, flop, turn, river",
     subtitle: "les tours de mise",
@@ -377,6 +412,7 @@ export const GROUPS: [string, TermId[]][] = [
   ["Stats avant le flop", ["vpip", "pfr", "three_bet", "fold_to_three_bet"]],
   ["Stats après le flop", ["c_bet", "fold_to_c_bet", "aggression", "wtsd"]],
   ["Styles de jeu", ["play-style", "nit", "tag", "calling-station", "maniac", "confidence", "estimate"]],
+  ["Adversaires", ["average-opponent", "likely-range", "regular"]],
   [
     "Vocabulaire de base",
     ["streets", "position", "stack", "range", "equity", "pot-odds", "value", "bluff", "showdown", "gto"],

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.db.session import SessionDep
 from app.hands.dashboard import HeroDashboard, hero_dashboard
+from app.hands.opponents import OpponentsReport, opponents_report
 from app.hands.players import TablePlayer, table_players
 from app.hands.queries import HandDetail, HandPage, HandSearch, Result, get_hand, list_hands
 from app.stats.counts import HandFilter
@@ -71,6 +72,12 @@ def read_table_players(
 def read_hero_dashboard(db: SessionDep, hands: HandFilterDep) -> HeroDashboard | None:
     """Résultat, stats et style de jeu du héros. Vide s'il n'a joué aucune des mains choisies."""
     return hero_dashboard(db, hands)
+
+
+@router.get("/opponents", tags=["joueurs"])
+def read_opponents(db: SessionDep) -> OpponentsReport:
+    """Tendances de tous les adversaires réunis, et profils de ceux souvent croisés."""
+    return opponents_report(db)
 
 
 @router.get("/players/{player_id}/profile", tags=["joueurs"], responses=NOT_FOUND)

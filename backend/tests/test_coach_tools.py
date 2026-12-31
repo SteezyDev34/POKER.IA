@@ -61,6 +61,7 @@ def test_definitions_follow_the_strict_schema_rules() -> None:
         "pot_odds",
         "get_range",
         "get_player_profile",
+        "get_average_opponent",
         "get_session_profile",
         "get_session_hands",
     ]
@@ -151,6 +152,17 @@ def test_get_player_profile(db: Session, hands: list[Hand]) -> None:
 
     assert "Aucune main du joueur" in error(db, "get_player_profile", player_id=999_999_999)
     assert "player_id" in error(db, "get_player_profile", player_id=0)
+
+
+def test_get_average_opponent(db: Session, hands: list[Hand]) -> None:
+    average = call(db, "get_average_opponent")
+    assert (average["hands"], average["players"]) == (35, 2)
+    vpip = next(stat for stat in average["stats"] if stat["stat"] == "vpip")
+    assert (vpip["made"], vpip["chances"], vpip["level"]) == (35, 70, "too_few")
+
+    # Pendant l'analyse d'une main, seules les précédentes comptent.
+    assert call(db, "get_average_opponent", hands[10].id)["hands"] == 10
+    assert "Aucune main connue" in error(db, "get_average_opponent", hands[0].id)
 
 
 def test_get_session_profile(db: Session, hands: list[Hand]) -> None:

@@ -17,6 +17,7 @@ from pydantic_core import to_jsonable_python
 from sqlalchemy.orm import Session
 
 from app.equity.service import EquityError, calc_equity, pot_odds
+from app.hands.opponents import average_opponent
 from app.hands.queries import get_hand, hand_moment, list_player_hands
 from app.parsers.model import Street
 from app.stats.counts import HandFilter, HandMoment
@@ -174,6 +175,11 @@ class PlayerArguments(Arguments):
     player_id: PlayerId
 
 
+class NoArguments(Arguments):
+    # Pydantic omet « required » quand il est vide, alors que le schéma strict l'attend.
+    model_config = ConfigDict(json_schema_extra={"required": []})
+
+
 class SessionProfileArguments(Arguments):
     player_id: PlayerId
     session_id: SessionId
@@ -276,6 +282,16 @@ def _get_player_profile(context: ToolContext, arguments: PlayerArguments) -> Any
     return profiles[0]
 
 
+def _get_average_opponent(context: ToolContext, _: NoArguments) -> Any:
+    horizon = _horizon(context)
+    average = average_opponent(context.db, HandFilter(before=horizon))
+    if average.players == 0:
+        raise ToolError(
+            f"Aucune main connue avant la main {horizon.hand_id}." if horizon else "Aucune main."
+        )
+    return average
+
+
 def _get_session_profile(context: ToolContext, arguments: SessionProfileArguments) -> Any:
     horizon = _horizon(context, arguments.before_hand_id)
     profile = session_profile(context.db, arguments.player_id, arguments.session_id, horizon)
@@ -361,6 +377,19 @@ TOOLS = {
             "si confidence vaut « faible ».",
             PlayerArguments,
             _get_player_profile,
+        ),
+        Tool(
+            "get_average_opponent",
+            "Renvoie les tendances moyennes de tous les adversaires du héros réunis : nombre de "
+            "mains (hands), de joueurs (players) et stats. À appeler quand un adversaire est "
+            "inconnu ou compte trop peu de mains. Pour chaque stat : value est la moyenne "
+            "observée, low et high sa fourchette à 95 %, usual_min et usual_max des repères "
+            "courants à 6 joueurs, level sa place par rapport à eux. Seuls « above » et « below » "
+            "sont des tendances nettes, avec leur sens (meaning) et un ajustement (advice). Avec "
+            "« unclear » ou « too_few », ne rien en conclure. Mêmes unités que "
+            "get_player_profile. C'est une moyenne : elle ne prouve rien sur un joueur précis.",
+            NoArguments,
+            _get_average_opponent,
         ),
         Tool(
             "get_session_profile",

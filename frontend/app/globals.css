@@ -134,7 +134,8 @@ textarea {
 
 .site-header nav {
   display: flex;
-  gap: 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
 }
 
 .brand {
@@ -832,6 +833,17 @@ th {
 .stats .gap th,
 .gap-summary {
   background: var(--debatable-soft);
+}
+
+.stats .span {
+  white-space: nowrap;
+}
+
+.trends {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding-left: 1.2rem;
 }
 
 .stats .gap-note {
