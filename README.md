@@ -26,7 +26,7 @@ Ouvrir `.env` et remplacer le mot de passe avant le premier lancement : PostgreS
 ./lancer.sh
 ```
 
-Puis ouvrir http://localhost:3000. Le premier lancement est plus long : il installe ce qui manque. `Ctrl+C` arrête l'API et l'interface, `docker compose stop` la base. Les données sont conservées. `docker compose down --volumes` les **efface définitivement**.
+Puis ouvrir http://localhost:3000, ou http://poker-ia.local sur un Mac avec [OrbStack](https://orbstack.dev) à la place de Docker Desktop. Le premier lancement est plus long : il installe ce qui manque. `Ctrl+C` arrête l'API et l'interface ; `./arreter.sh`, depuis n'importe quel Terminal, arrête tout, base comprise. Les données sont conservées. `docker compose down --volumes` les **efface définitivement**.
 
 **Sur un disque externe exFAT (Mac)**, `./lancer.sh` installe les paquets Python dans `~/Library/Caches/pokeria/venv`, car `uv` échoue sur ce type de disque. Pour les autres commandes de ce README, taper d'abord `export UV_PROJECT_ENVIRONMENT="$HOME/Library/Caches/pokeria/venv"`.
 
@@ -84,7 +84,7 @@ Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out »
 
 **Dossier des historiques.** `GET /settings` propose les emplacements Winamax trouvés sur l'ordinateur. Un nouveau dossier n'est enregistré que s'il est lisible et contient des fichiers Winamax. Sur Mac, si l'accès est refusé, autoriser Terminal dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers.
 
-**Après la session seulement.** Un fichier modifié depuis moins de 30 minutes n'est pas encore importé par `/imports/scan`. Ce délai se règle avec `IMPORT_QUIET_MINUTES` dans `.env`.
+**Import sans attente.** `/imports/scan` lit tous les fichiers du dossier, même ceux qui viennent de changer. Si un fichier est complété plus tard, l'import suivant ajoute seulement ses nouvelles mains.
 
 **Equity.** Dès le flop, le résultat est exact. Préflop, c'est une simulation d'un million de tirages, juste à environ 0,1 point près. Les ranges pondérées ne sont pas gérées.
 
@@ -155,7 +155,7 @@ Le coach passe par [Claude Code](https://code.claude.com/docs/fr/overview), avec
 
 **Analysée une seule fois.** Une analyse est enregistrée et relue sans appeler l'IA tant que le modèle, les consignes et les outils ne changent pas. `{"refresh": true}` la refait.
 
-**Après la session seulement.** Le coach refuse toute demande si une main de la base date de moins de 30 minutes (`IMPORT_QUIET_MINUTES`).
+**Après la session seulement.** Le coach refuse toute demande si une main de la base date de moins de 30 minutes. Ce délai se règle avec `IMPORT_QUIET_MINUTES` dans `.env`.
 
 **Données envoyées.** La main, les stats et les pseudos des joueurs partent chez Anthropic, comme toute conversation avec Claude. Avec un abonnement Pro, Max ou Ultra, elles y sont gardées 30 jours, ou 5 ans et utilisées pour améliorer Claude si ce réglage est activé : le vérifier sur https://claude.ai/settings/data-privacy-controls.
 

@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     postgres_port: int = 5432
     # Au-delà de cette pause entre deux mains à une table, une nouvelle session commence.
     session_gap_minutes: PositiveInt = 30
-    # Un historique modifié depuis moins longtemps attend : l'outil sert après la session.
+    # Le coach refuse de répondre si une main est plus récente : il sert après la session.
     import_quiet_minutes: PositiveInt = 30
     # Ne sert que si l'API Claude est choisie dans les réglages.
     anthropic_api_key: SecretStr = SecretStr("")

@@ -948,29 +948,6 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "running" | "done" | "failed";
-        /** ScanResult */
-        ScanResult: {
-            /** Files */
-            files: number;
-            /** Read */
-            read: number;
-            /** Added */
-            added: number;
-            /** Duplicates */
-            duplicates: number;
-            /** Skipped */
-            skipped: {
-                [key: string]: number;
-            };
-            /** Failed */
-            failed: components["schemas"]["FailedHand"][];
-            /** Unreadable Files */
-            unreadable_files: components["schemas"]["UnreadableFile"][];
-            /** Gaps */
-            gaps: string[];
-            /** Waiting */
-            waiting: string[];
-        };
         /**
          * SessionHand
          * @description Une main vue du côté d'un joueur. Montants en big blinds.
@@ -1263,7 +1240,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScanResult"];
+                    "application/json": components["schemas"]["ImportResult"];
                 };
             };
             /** @description Dossier non réglé ou inaccessible */
