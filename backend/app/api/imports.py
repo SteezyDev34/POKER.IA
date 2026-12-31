@@ -47,7 +47,7 @@ class ImportResult(BaseModel):
     gaps: list[str]
 
     @classmethod
-    def from_report(cls, report: ImportReport, **more: object) -> Self:
+    def from_report(cls, report: ImportReport) -> Self:
         return cls(
             files=report.files,
             read=report.read,
@@ -62,13 +62,7 @@ class ImportResult(BaseModel):
                 UnreadableFile(file=name, reason=reason) for name, reason in report.unreadable_files
             ],
             gaps=report.gaps,
-            **more,
         )
-
-
-class ScanResult(ImportResult):
-    # Fichiers modifiés trop récemment, laissés pour plus tard.
-    waiting: list[str]
 
 
 class SettingsResponse(BaseModel):
@@ -110,17 +104,16 @@ def import_uploads(db: SessionDep, files: list[UploadFile]) -> ImportResult:
     tags=["import"],
     responses={status.HTTP_409_CONFLICT: {"description": "Dossier non réglé ou inaccessible"}},
 )
-def scan(db: SessionDep) -> ScanResult:
+def scan(db: SessionDep) -> ImportResult:
     """Importe les nouvelles mains du dossier réglé. Les mains déjà importées sont gardées."""
     folder = get_history_folder(db)
     if folder is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Aucun dossier d'historiques n'est réglé.")
-    quiet = timedelta(minutes=get_settings().import_quiet_minutes)
     try:
-        report = scan_folder(db, Path(folder), session_gap(), quiet)
+        report = scan_folder(db, Path(folder), session_gap())
     except FolderError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
-    return ScanResult.from_report(report.imported, waiting=report.waiting)
+    return ImportResult.from_report(report)
 
 
 @router.get("/settings", tags=["réglages"])

@@ -83,7 +83,7 @@ Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out »
 
 **Dossier des historiques.** `GET /settings` propose les emplacements Winamax trouvés sur l'ordinateur. Un nouveau dossier n'est enregistré que s'il est lisible et contient des fichiers Winamax. Sur Mac, si l'accès est refusé, autoriser Terminal dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers.
 
-**Après la session seulement.** Un fichier modifié depuis moins de 30 minutes n'est pas encore importé par `/imports/scan`. Ce délai se règle avec `IMPORT_QUIET_MINUTES` dans `.env`.
+**Import sans attente.** `/imports/scan` lit tous les fichiers du dossier, même ceux qui viennent de changer. Si un fichier est complété plus tard, l'import suivant ajoute seulement ses nouvelles mains.
 
 **Equity.** Dès le flop, le résultat est exact. Préflop, c'est une simulation d'un million de tirages, juste à environ 0,1 point près. Les ranges pondérées ne sont pas gérées.
 
@@ -147,7 +147,7 @@ Le coach utilise l'API Claude, payante à l'usage et séparée d'un abonnement C
 
 **Payé une seule fois.** Une analyse est enregistrée et relue gratuitement tant que le modèle, les consignes et les outils ne changent pas. `{"refresh": true}` la refait.
 
-**Après la session seulement.** Le coach refuse toute demande si une main de la base date de moins de 30 minutes (`IMPORT_QUIET_MINUTES`).
+**Après la session seulement.** Le coach refuse toute demande si une main de la base date de moins de 30 minutes. Ce délai se règle avec `IMPORT_QUIET_MINUTES` dans `.env`.
 
 **Données envoyées.** La main, les stats et les pseudos des joueurs partent vers l'API d'Anthropic. Le modèle par défaut, Claude Opus 5.6, impose leur conservation pendant 30 jours. `COACH_MODEL` permet d'en choisir un autre.
 

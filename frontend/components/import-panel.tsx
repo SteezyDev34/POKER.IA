@@ -91,13 +91,6 @@ function Report({ report }: { report: ImportResult }) {
       </strong>
       {report.duplicates > 0 && `, ${count(report.duplicates, "main")} déjà connue${report.duplicates > 1 ? "s" : ""}`}
       .
-      {report.waiting && report.waiting.length > 0 && (
-        <p>
-          {count(report.waiting.length, "fichier")} en attente, car modifié
-          {report.waiting.length > 1 ? "s" : ""} il y a peu : la session est peut-être encore en
-          cours. Relance l&apos;import plus tard.
-        </p>
-      )}
       {skipped.map(([reason, total]) => (
         <p key={reason}>
           {count(total, "main")} hors cash game Hold&apos;em : {reason}

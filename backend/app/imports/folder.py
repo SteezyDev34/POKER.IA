@@ -4,8 +4,6 @@ Les fichiers de la salle sont seulement lus, jamais modifiés ni supprimés.
 """
 
 import os
-import time
-from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
@@ -26,13 +24,6 @@ DOCKER_MARKER = Path("/.dockerenv")
 
 class FolderError(Exception):
     """Dossier absent, illisible ou sans historique. Le message est destiné à l'utilisateur."""
-
-
-@dataclass
-class ScanReport:
-    imported: ImportReport
-    # Fichiers modifiés trop récemment : la session est peut-être encore en cours.
-    waiting: list[str] = field(default_factory=list)
 
 
 def suggest_folders(home: Path | None = None) -> list[str]:
@@ -114,22 +105,9 @@ def _access_denied(folder: Path) -> FolderError:
     )
 
 
-def scan_folder(db: Session, folder: Path, session_gap: timedelta, quiet: timedelta) -> ScanReport:
-    """Importe les nouvelles mains du dossier.
+def scan_folder(db: Session, folder: Path, session_gap: timedelta) -> ImportReport:
+    """Importe les nouvelles mains du dossier, même d'un fichier qui vient de changer.
 
-    Un fichier modifié depuis moins de `quiet` est laissé pour plus tard : l'outil sert après la
-    session, jamais pendant.
+    Un fichier complété plus tard est relu en entier : seules ses nouvelles mains sont ajoutées.
     """
-    limit = time.time() - quiet.total_seconds()
-    ready, waiting = [], []
-    for path in history_files(folder):
-        try:
-            recent = path.stat().st_mtime > limit
-        except OSError:
-            # Disparu entre-temps : l'import le signalera.
-            recent = False
-        if recent:
-            waiting.append(path.name)
-        else:
-            ready.append(path)
-    return ScanReport(import_files(db, ready, session_gap), waiting)
+    return import_files(db, history_files(folder), session_gap)
