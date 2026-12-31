@@ -24,6 +24,12 @@ export function simulationFrame(simulation: Simulation): Frame {
   };
 }
 
+/** Siège du bouton à la donne suivante : le prochain joueur de la table. */
+export function nextButton({ players, button_seat }: Pick<Simulation, "players" | "button_seat">) {
+  const seats = players.map((player) => player.seat).sort((a, b) => a - b);
+  return seats.find((seat) => seat > button_seat) ?? seats[0];
+}
+
 /** Lit « 7,5 » ou « 7.5 ». Null si ce n'est pas un montant. */
 export function parseAmount(text: string): number | null {
   const value = Number(text.trim().replace(",", "."));

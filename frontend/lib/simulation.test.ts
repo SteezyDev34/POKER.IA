@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Simulation } from "./api.ts";
-import { parseAmount, simulationFrame } from "./simulation.ts";
+import { nextButton, parseAmount, simulationFrame } from "./simulation.ts";
 
 const simulation = {
   street: "flop",
@@ -43,4 +43,10 @@ test("un montant s'écrit avec une virgule ou un point", () => {
   assert.equal(parseAmount(" 7,5 "), 7.5);
   assert.equal(parseAmount("7.5"), 7.5);
   for (const wrong of ["", "abc", "0", "-3"]) assert.equal(parseAmount(wrong), null);
+});
+
+test("le bouton passe au joueur suivant et saute les sièges vides", () => {
+  const players = [5, 1, 3].map((seat) => ({ seat })) as Simulation["players"];
+  assert.equal(nextButton({ players, button_seat: 1 }), 3);
+  assert.equal(nextButton({ players, button_seat: 5 }), 1);
 });

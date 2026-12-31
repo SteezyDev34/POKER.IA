@@ -70,7 +70,7 @@ Fermer la page pendant une analyse ne l'annule pas : elle se termine et s'affich
 Une simulation part toujours d'une main importée : ses joueurs passent à la table avec leurs sièges, leurs stacks et leurs profils.
 
 - **Simuler à partir d'ici** (ou « Rejouer ce coup ») reprend le vrai coup au moment affiché. Tes cartes, le board et les cartes montrées à l'abattage restent ceux de la vraie main ; le reste est tiré au hasard.
-- **Nouvelle donne avec ces joueurs** distribue de nouvelles cartes : avant de la lancer, tu choisis tes cartes, le flop, la turn et la river ; une case vide est tirée au hasard. Tu désignes aussi le joueur au bouton : les blindes et les positions en découlent. « Choisir les cartes » fait la même chose depuis la table. « Donne suivante » avance le bouton d'un siège et rend à chacun son stack de départ.
+- **Nouvelle donne avec ces joueurs** distribue de nouvelles cartes : avant de la lancer, tu choisis tes cartes, le flop, la turn et la river ; une case vide est tirée au hasard. Tu désignes aussi le joueur au bouton : les blindes et les positions en découlent. Depuis la table, « Donne suivante » ouvre le même choix avec le bouton avancé d'un joueur, et « Donne au hasard » la distribue tout de suite. Chacun retrouve son stack de départ.
 
 Tu valides l'action de chaque joueur, adversaires compris. L'application ne propose que ce que les règles permettent et calcule le pot, les tapis et les pots annexes, sans rake. « Annuler la dernière action » permet d'essayer autre chose : les cartes à venir ne changent pas.
 
