@@ -14,7 +14,7 @@ import {
 } from "@/lib/api";
 import { describeAction, STREET_NAMES } from "@/lib/format";
 import { isForced } from "@/lib/replay";
-import { simulationFrame } from "@/lib/simulation";
+import { nextButton, simulationFrame } from "@/lib/simulation";
 import { useApi } from "@/lib/use-api";
 import { AdvicePanel } from "./advice-panel";
 import { Chat } from "./chat";
@@ -142,16 +142,16 @@ function Play({ initial }: { initial: Simulation }) {
               </button>
               <button
                 type="button"
-                onClick={() => setPicking(!picking)}
-                aria-expanded={picking}
+                onClick={() => change("next", {})}
                 disabled={busy}
               >
-                Choisir les cartes
+                Donne au hasard
               </button>
               <button
                 type="button"
                 className={simulation.finished ? "primary" : undefined}
-                onClick={() => change("next", {})}
+                onClick={() => setPicking(!picking)}
+                aria-expanded={picking}
                 disabled={busy}
               >
                 Donne suivante →
@@ -160,7 +160,7 @@ function Play({ initial }: { initial: Simulation }) {
             {picking && (
               <DealPicker
                 handId={simulation.hand_id}
-                button={simulation.button_seat}
+                button={nextButton(simulation)}
                 busy={busy}
                 onDeal={(deal) => change("next", deal)}
               />
