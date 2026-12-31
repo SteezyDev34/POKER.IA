@@ -17,7 +17,7 @@ import { isForced } from "@/lib/replay";
 import { simulationFrame } from "@/lib/simulation";
 import { useApi } from "@/lib/use-api";
 import { AdvicePanel } from "./advice-panel";
-import { CardPicker } from "./card-picker";
+import { DealPicker } from "./deal-picker";
 import { Result } from "./home";
 import { Notice } from "./notice";
 import { PlayerPanel } from "./player-panel";
@@ -150,9 +150,11 @@ function Play({ initial }: { initial: Simulation }) {
               </button>
             </div>
             {picking && (
-              <CardPicker
+              <DealPicker
+                handId={simulation.hand_id}
+                button={simulation.button_seat}
                 busy={busy}
-                onDeal={(cards) => change("next", { cards, same_seats: true })}
+                onDeal={(deal) => change("next", deal)}
               />
             )}
             <Log simulation={simulation} />

@@ -106,10 +106,11 @@ def create_simulation(
     mode: SimulationMode,
     played: int = 0,
     cards: str | None = None,
+    button_seat: int | None = None,
 ) -> Simulation | None:
     """Part d'une main importée. `played` : nombre d'actions du vrai coup à garder.
 
-    `cards` : cartes choisies par le héros, pour une nouvelle donne seulement.
+    `cards` et `button_seat` : cartes du héros et siège du bouton, pour une nouvelle donne.
 
     None : la main n'existe pas.
     """
@@ -124,12 +125,14 @@ def create_simulation(
     row = db.get_one(Hand, hand_id)
 
     if mode is SimulationMode.DEAL:
-        occupied = sorted(player.seat for player in row.players)
-        # Siège du bouton vide : le dernier joueur avant les blindes en joue le rôle.
-        before = [seat for seat in occupied if seat <= row.button_seat]
-        return _deal(db, row, before[-1] if before else occupied[-1], cards)
-    if cards is not None:
-        raise IllegalAction("Pour choisir tes cartes, lance une nouvelle donne.")
+        if button_seat is None:
+            occupied = sorted(player.seat for player in row.players)
+            # Siège du bouton vide : le dernier joueur avant les blindes en joue le rôle.
+            before = [seat for seat in occupied if seat <= row.button_seat]
+            button_seat = before[-1] if before else occupied[-1]
+        return _deal(db, row, button_seat, cards)
+    if cards is not None or button_seat is not None:
+        raise IllegalAction("Pour choisir tes cartes ou le bouton, lance une nouvelle donne.")
 
     moves = [
         Move(
@@ -155,21 +158,17 @@ def create_simulation(
 
 
 def next_deal(
-    db: Session, simulation: Simulation, cards: str | None = None, same_seats: bool = False
+    db: Session, simulation: Simulation, cards: str | None = None, button_seat: int | None = None
 ) -> Simulation:
     """Nouvelle donne avec les mêmes joueurs et leurs stacks de départ.
 
-    Le bouton avance, sauf avec `same_seats`, qui garde les positions.
+    Le bouton avance d'un joueur, sauf si `button_seat` dit où le mettre.
     """
-    occupied = sorted(player["seat"] for player in simulation.players)
-    if same_seats:
-        # Siège du bouton vide, dans un vrai coup : même règle qu'à la première donne.
-        before = [seat for seat in occupied if seat <= simulation.button_seat]
-        button = before[-1] if before else occupied[-1]
-    else:
+    if button_seat is None:
+        occupied = sorted(player["seat"] for player in simulation.players)
         after = [seat for seat in occupied if seat > simulation.button_seat]
-        button = after[0] if after else occupied[0]
-    return _deal(db, db.get_one(Hand, simulation.hand_id), button, cards)
+        button_seat = after[0] if after else occupied[0]
+    return _deal(db, db.get_one(Hand, simulation.hand_id), button_seat, cards)
 
 
 def _chosen(cards: str) -> str:
@@ -186,6 +185,8 @@ def _deal(db: Session, hand: Hand, button: int, cards: str | None) -> Simulation
     hero = next(player.player_id for player in hand.players if player.est_heros)
     known = {} if cards is None else {hero: _chosen(cards)}
     seats = {player.seat: player for player in hand.players}
+    if button not in seats:
+        raise IllegalAction("Le bouton doit être un joueur de la table.")
     occupied = sorted(seats, key=lambda seat: (seat <= button, seat))
     # En duel, le bouton paie la petite blinde.
     small, big = (button, occupied[0]) if len(occupied) == 2 else occupied[:2]
