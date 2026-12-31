@@ -352,6 +352,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ranges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Ranges
+         * @description Donne les mains à jouer préflop, par position.
+         */
+        get: operations["read_ranges_ranges_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -892,6 +912,54 @@ export interface components {
             question: string;
             /** Hand Id */
             hand_id?: number | null;
+        };
+        /**
+         * RangeAction
+         * @enum {string}
+         */
+        RangeAction: "open" | "call" | "3bet" | "defend";
+        /** RangeBook */
+        RangeBook: {
+            /** Provisional */
+            provisional: boolean;
+            /** Charts */
+            charts: components["schemas"]["RangeChart"][];
+        };
+        /**
+         * RangeChart
+         * @description Une action dans une situation, avec ses mains telles qu'elles s'écrivent dans la grille.
+         */
+        RangeChart: {
+            /** Players */
+            players: number;
+            /** Stack Bb */
+            stack_bb: number;
+            position: components["schemas"]["RangePosition"];
+            versus: components["schemas"]["RangePosition"] | null;
+            action: components["schemas"]["RangeAction"];
+            /** Size Bb */
+            size_bb: number | null;
+            /** Range */
+            range: string;
+            /** Percent */
+            percent: number;
+            /** Hands */
+            hands: string[];
+            source: components["schemas"]["RangeSource"];
+        };
+        /**
+         * RangePosition
+         * @enum {string}
+         */
+        RangePosition: "UTG" | "HJ" | "CO" | "BTN" | "SB" | "BB";
+        /** RangeSource */
+        RangeSource: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Note */
+            note: string;
         };
         /**
          * Result
@@ -1884,6 +1952,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_ranges_ranges_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RangeBook"];
                 };
             };
         };

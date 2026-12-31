@@ -1,0 +1,118 @@
+{
+  "provisional": true,
+  "sources": {
+    "solver": {
+      "name": "PokerSkill, ranges d'ouverture",
+      "url": "https://www.pokerskill.com/charts/opening-ranges/",
+      "note": "Solution de solver simplifiée : une main est gardée si elle est relancée au moins une fois sur deux."
+    },
+    "simple": {
+      "name": "PokerSkill, ranges d'ouverture",
+      "url": "https://www.pokerskill.com/charts/opening-ranges/",
+      "note": "Range pédagogique simplifiée, pas une solution de solver."
+    },
+    "face": {
+      "name": "PokerSkill, ranges préflop",
+      "url": "https://www.pokerskill.com/charts/preflop/",
+      "note": "Solution de solver simplifiée : une seule action par main, la plus fréquente. Le solver sur-relance en réalité environ 9 % des mains."
+    }
+  },
+  "ranges": [
+    {
+      "format": "cash",
+      "players": 6,
+      "stack_bb": 100,
+      "position": "UTG",
+      "versus": null,
+      "action": "open",
+      "size_bb": 2.5,
+      "range": "44+, A3s+, K7s+, Q9s+, J9s+, T8s+, 98s, 76s, AJo+, KQo",
+      "percent": 16.4,
+      "source": "solver"
+    },
+    {
+      "format": "cash",
+      "players": 6,
+      "stack_bb": 100,
+      "position": "HJ",
+      "versus": null,
+      "action": "open",
+      "size_bb": 2.5,
+      "range": "33+, A2s+, K5s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, 54s, ATo+, KJo+, QJo",
+      "percent": 22.3,
+      "source": "solver"
+    },
+    {
+      "format": "cash",
+      "players": 6,
+      "stack_bb": 100,
+      "position": "CO",
+      "versus": null,
+      "action": "open",
+      "size_bb": 2.5,
+      "range": "22+, A2s+, K4s+, Q6s+, J8s+, T7s+, 97s+, 86s+, 75s+, 65s, 54s, A9o+, KTo+, QTo+, JTo",
+      "percent": 28.2,
+      "source": "solver"
+    },
+    {
+      "format": "cash",
+      "players": 6,
+      "stack_bb": 100,
+      "position": "BTN",
+      "versus": null,
+      "action": "open",
+      "size_bb": 2.5,
+      "range": "22+, A2s+, K2s+, Q2s+, J4s+, T6s+, 96s+, 85s+, 74s+, 64s+, 53s+, 43s, A5o+, K8o+, Q9o+, J9o+, T9o, 98o",
+      "percent": 42.4,
+      "source": "solver"
+    },
+    {
+      "format": "cash",
+      "players": 6,
+      "stack_bb": 100,
+      "position": "BTN",
+      "versus": "CO",
+      "action": "3bet",
+      "size_bb": 8.5,
+      "range": "QQ+, AKs, AQs, A9s, A7s, A6s, Q9s, J9s, AKo",
+      "percent": 4.4,
+      "source": "face"
+    },
+    {
+      "format": "cash",
+      "players": 6,
+      "stack_bb": 100,
+      "position": "BTN",
+      "versus": "CO",
+      "action": "call",
+      "size_bb": null,
+      "range": "22-JJ, AJs, ATs, A8s, A5s-A2s, KQs-K7s, QJs, QTs, JTs, T9s, T8s, 98s, 87s, 76s, 65s, 54s, AQo, AJo, KQo, KJo",
+      "percent": 15.1,
+      "source": "face"
+    },
+    {
+      "format": "cash",
+      "players": 6,
+      "stack_bb": 100,
+      "position": "SB",
+      "versus": null,
+      "action": "open",
+      "size_bb": 3,
+      "range": "22+, A2s+, K4s+, Q6s+, J7s+, T7s+, 96s+, 86s+, 76s, 65s, 54s, A5o+, K9o+, QTo+, JTo",
+      "percent": 33.0,
+      "source": "simple"
+    },
+    {
+      "format": "cash",
+      "players": 6,
+      "stack_bb": 100,
+      "position": "BB",
+      "versus": "BTN",
+      "action": "defend",
+      "size_bb": null,
+      "range": "22+, A2s+, K2s+, Q2s+, J2s+, T6s+, 95s+, 85s+, 74s+, 63s+, 52s+, 42s+, A2o+, K6o+, Q8o+, J8o+, T8o+, 98o, 87o",
+      "percent": 52.3,
+      "source": "simple"
+    }
+  ]
+}
