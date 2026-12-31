@@ -57,6 +57,8 @@ class Range(_Config):
 
 class ProfileRule(_Config):
     name: str
+    # Le style lui-même, puis comment jouer contre lui.
+    description: str
     advice: str
     rules: dict[Stat, Range] = Field(min_length=1)
 

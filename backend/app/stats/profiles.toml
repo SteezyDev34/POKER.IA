@@ -39,28 +39,33 @@ max_luck = 0.5
 min_gap = 5
 
 # Règles, essayées dans l'ordre : la première qui convient donne le profil.
+#   description : le style, montré dans le tableau de bord. advice : comment jouer contre lui.
 # Limites en % (sauf aggression, qui est un rapport) :
 #   min et max sont compris, above et below sont exclus.
 
 [[profiles]]
 name = "Nit"
+description = "Joue très peu de mains, seulement les meilleures."
 advice = "Voler ses blindes, respecter ses relances."
 rules.vpip = { below = 15 }
 
 [[profiles]]
 name = "TAG (serré-agressif)"
+description = "Choisit ses mains et relance le plus souvent quand il en joue une."
 advice = "Jeu proche de la GTO."
 rules.vpip = { min = 18, max = 25 }
 rules.pfr = { min = 15, max = 22 }
 
 [[profiles]]
 name = "Calling station"
+description = "Joue beaucoup de mains, mais paie bien plus souvent qu'il ne relance."
 advice = "Miser plus large pour la valeur, moins bluffer."
 rules.vpip = { above = 35 }
 rules.pfr = { below = 12 }
 
 [[profiles]]
 name = "Maniaque"
+description = "Joue énormément de mains et relance sans arrêt."
 advice = "Le laisser bluffer, suivre plus large."
 rules.vpip = { above = 40 }
 rules.pfr = { above = 30 }

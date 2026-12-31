@@ -1,9 +1,13 @@
-import type { Action, ProfileStat, Stat, Street, Verdict } from "./api";
+import type { Action, ProfileStat, Stat, Street, StyleLimits, Verdict } from "./api";
 
 const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const precise = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 const signed = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 1,
+  signDisplay: "exceptZero",
+});
+const signedWhole = new Intl.NumberFormat("fr-FR", {
+  maximumFractionDigits: 0,
   signDisplay: "exceptZero",
 });
 const dateTime = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
@@ -13,6 +17,13 @@ const time = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" });
 export const bb = (value: number) =>
   `${(Math.abs(value) < 10 ? precise : number).format(value)} bb`;
 export const signedBb = (value: number) => `${signed.format(value)} bb`;
+/** Gain pour 100 mains. Il se compte en dizaines de bb : pas de décimale. */
+export const winrate = (value: number, withSign = true) =>
+  `${withSign ? signedWhole.format(value) : Math.round(value)} bb`;
+export const money = (value: number, currency: string) =>
+  new Intl.NumberFormat("fr-FR", { style: "currency", currency, signDisplay: "exceptZero" }).format(
+    value,
+  );
 export const percent = (value: number) => `${number.format(value)} %`;
 export const points = (value: number) => `${signed.format(value)} pts`;
 export const formatDate = (iso: string) => dateTime.format(new Date(iso));
@@ -76,6 +87,16 @@ export const STATS: [Stat, string, string][] = [
 export function statValue(stat: Stat, value: number | null) {
   if (value === null) return "–";
   return stat === "aggression" ? number.format(value) : `${Math.round(value)} %`;
+}
+
+/** « 18 à 25 % », « moins de 15 % » : ce qu'un style demande pour une stat en %. */
+export function describeLimits(limits?: StyleLimits) {
+  if (!limits) return "–";
+  const low = limits.min ?? limits.above;
+  const high = limits.max ?? limits.below;
+  if (low != null && high != null) return `${low} à ${high} %`;
+  if (low != null) return `${limits.min != null ? "au moins" : "plus de"} ${low} %`;
+  return `${limits.max != null ? "au plus" : "moins de"} ${high} %`;
 }
 
 /** Nombre de cas derrière la stat, seul moyen de savoir ce qu'elle vaut. */

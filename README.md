@@ -106,6 +106,10 @@ Les fichiers sont seulement lus, jamais modifiés. Un bilan s'affiche : mains lu
 
 ## Voir les stats et les profils
 
+En haut de la liste des mains, « Mon jeu » montre ton résultat, tes stats et ton style de jeu. Il suit les filtres de date et de session, pas ceux de position et de résultat, qui fausseraient les stats. Le gain pour 100 mains est donné avec sa marge d'erreur à 95 % : il reste en gris tant qu'elle dépasse le gain lui-même.
+
+Le même détail existe pour tous les joueurs, dans un terminal :
+
 ```sh
 cd backend
 uv run python -m app.stats                          # tous les joueurs

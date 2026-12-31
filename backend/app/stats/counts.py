@@ -226,9 +226,15 @@ def recompute_stats(db: Session) -> None:
 
 
 def count_stats(
-    db: Session, hands: HandFilter | None = None, player_id: int | None = None
+    db: Session,
+    hands: HandFilter | None = None,
+    player_id: int | None = None,
+    hero_only: bool = False,
 ) -> list[PlayerCounts]:
-    """Stats de chaque joueur vu dans les mains choisies, du plus au moins observé."""
+    """Stats de chaque joueur vu dans les mains choisies, du plus au moins observé.
+
+    `hero_only` ne garde que les mains où le joueur est le héros.
+    """
     hands = hands or HandFilter()
     is_hero = func.bool_or(HandPlayer.est_heros).label("is_hero")
     hand_count = func.count().label("hands")
@@ -253,6 +259,8 @@ def count_stats(
     )
     if player_id is not None:
         query = query.where(Player.id == player_id)
+    if hero_only:
+        query = query.where(HandPlayer.est_heros)
     query = query.where(*hands.conditions())
     return [
         PlayerCounts(

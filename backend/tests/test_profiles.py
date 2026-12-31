@@ -109,8 +109,12 @@ def test_aggression_is_a_ratio() -> None:
     [
         {"min_hand": 10},
         {"stats": {}},
-        {"profiles": [{"name": "X", "advice": "", "rules": {"vpipp": {"min": 1}}}]},
-        {"profiles": [{"name": "X", "advice": "", "rules": {"vpip": {}}}]},
+        {
+            "profiles": [
+                {"name": "X", "description": "", "advice": "", "rules": {"vpipp": {"min": 1}}}
+            ]
+        },
+        {"profiles": [{"name": "X", "description": "", "advice": "", "rules": {"vpip": {}}}]},
     ],
 )
 def test_mistakes_in_the_config_are_refused(change: dict) -> None:
