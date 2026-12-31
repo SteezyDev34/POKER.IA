@@ -71,6 +71,9 @@ Une simulation part toujours d'une main importée : ses joueurs passent à la ta
 
 - **Simuler à partir d'ici** (ou « Rejouer ce coup ») reprend le vrai coup au moment affiché. Tes cartes, le board et les cartes montrées à l'abattage restent ceux de la vraie main ; le reste est tiré au hasard.
 - **Nouvelle donne avec ces joueurs** distribue de nouvelles cartes : avant de la lancer, tu choisis tes cartes, le flop, la turn et la river ; une case vide est tirée au hasard. Tu désignes aussi le joueur au bouton : les blindes et les positions en découlent. Depuis la table, « Donne suivante » ouvre le même choix avec le bouton avancé d'un joueur, et « Donne au hasard » la distribue tout de suite. Chacun retrouve son stack de départ.
+- **Exercices** : dans le choix des cartes, « En faire un exercice » enregistre la donne sous un nom, avec jusqu'à six boards nommés. « Lancer », sur la page Simulateur, la joue depuis le début : les cartes à venir restent cachées, chaque street apparaît à la fin du tour de mise, et avec plusieurs boards tu choisis lequel arrive au flop. Les listes n'affichent pas les cartes d'un exercice.
+
+En fin de coup, « Rejouer avec un autre board » garde les cartes et les actions préflop d'une nouvelle donne, avec un autre board préparé ou un board au hasard.
 
 Tu valides l'action de chaque joueur, adversaires compris. L'application ne propose que ce que les règles permettent et calcule le pot, les tapis et les pots annexes, sans rake. « Annuler la dernière action » permet d'essayer autre chose : les cartes à venir ne changent pas.
 
@@ -104,6 +107,9 @@ Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out »
 | `POST /hands/{id}/simulations` | créer une simulation : `replay` (vrai coup) ou `deal` (nouvelle donne) |
 | `GET /simulations`, `GET /simulations/{id}` | dernières simulations, état de l'une d'elles |
 | `POST /simulations/{id}/actions`, `…/rewind`, `…/next` | valider une action, revenir en arrière, donne suivante |
+| `POST /simulations/{id}/board` | choisir un board préparé, ou rejouer avec un autre à partir du flop |
+| `GET /exercises`, `POST /hands/{id}/exercises`, `DELETE /exercises/{id}` | lister, préparer ou supprimer un exercice |
+| `POST /exercises/{id}/simulations` | lancer un exercice |
 | `POST /simulations/{id}/coach` | demander au coach les possibilités du héros |
 | `POST /simulations/{id}/coach/questions` | poser une question sur le conseil de la décision en cours |
 | `GET /coach/runs/{id}` | journal d'une demande : outils appelés, durées, tokens, équivalent au tarif de l'API |

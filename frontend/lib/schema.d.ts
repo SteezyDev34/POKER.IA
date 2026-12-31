@@ -532,6 +532,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/simulations/{simulation_id}/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pick Board
+         * @description Choisit un board préparé au flop, ou rejoue le coup avec un autre à partir du flop.
+         */
+        post: operations["pick_board_simulations__simulation_id__board_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Exercises
+         * @description Exercices préparés, sans leurs cartes.
+         */
+        get: operations["read_exercises_exercises_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hands/{hand_id}/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare Exercise
+         * @description Prépare une donne à lancer plus tard, avec un ou plusieurs boards.
+         */
+        post: operations["prepare_exercise_hands__hand_id__exercises_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exercises/{exercise_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Exercise
+         * @description Supprime l'exercice. Les simulations déjà lancées restent.
+         */
+        delete: operations["remove_exercise_exercises__exercise_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exercises/{exercise_id}/simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Launch Exercise
+         * @description Lance l'exercice depuis le début.
+         */
+        post: operations["launch_exercise_exercises__exercise_id__simulations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/simulations/{simulation_id}/coach": {
         parameters: {
             query?: never;
@@ -680,6 +780,18 @@ export interface components {
             players: number;
             /** Stats */
             stats: components["schemas"]["OpponentStat"][];
+        };
+        /** BoardPreparation */
+        BoardPreparation: {
+            /** Label */
+            label: string;
+            /** Cards */
+            cards?: (string | null)[] | null;
+        };
+        /** BoardRequest */
+        BoardRequest: {
+            /** Index */
+            index?: number | null;
         };
         /** Body_import_uploads_imports_post */
         Body_import_uploads_imports_post: {
@@ -926,6 +1038,38 @@ export interface components {
             unverified_numbers: string[];
             /** Question */
             question: string;
+        };
+        /** ExerciseRequest */
+        ExerciseRequest: {
+            /** Name */
+            name: string;
+            /** Button Seat */
+            button_seat: number;
+            /** Cards */
+            cards?: string | null;
+            /** Boards */
+            boards: components["schemas"]["BoardPreparation"][];
+        };
+        /**
+         * ExerciseSummary
+         * @description Sans les cartes : la liste peut être projetée devant des élèves.
+         */
+        ExerciseSummary: {
+            /** Id */
+            id: number;
+            /** Hand Id */
+            hand_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Stakes */
+            stakes: string;
+            /** Boards */
+            boards: number;
         };
         /** FailedHand */
         FailedHand: {
@@ -1661,6 +1805,14 @@ export interface components {
             street: components["schemas"]["Street"];
             /** Board */
             board: string;
+            /** Title */
+            title: string | null;
+            /** Boards */
+            boards: string[];
+            /** Board Index */
+            board_index: number | null;
+            /** Needs Board */
+            needs_board: boolean;
             /** Pot Bb */
             pot_bb: number;
             /** Seats */
@@ -1728,6 +1880,8 @@ export interface components {
             board: string;
             /** Finished */
             finished: boolean;
+            /** Title */
+            title: string | null;
         };
         /** Size */
         Size: {
@@ -2928,6 +3082,205 @@ export interface operations {
                 "application/json": components["schemas"]["DealRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationDetail"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Action impossible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pick_board_simulations__simulation_id__board_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationDetail"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Action impossible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_exercises_exercises_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExerciseSummary"][];
+                };
+            };
+        };
+    };
+    prepare_exercise_hands__hand_id__exercises_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hand_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExerciseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExerciseSummary"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Action impossible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_exercise_exercises__exercise_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exercise_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launch_exercise_exercises__exercise_id__simulations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exercise_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -40,4 +40,4 @@ async function forward(request: Request, { params }: RouteContext<"/api/[...path
   }
 }
 
-export { forward as GET, forward as POST, forward as PUT };
+export { forward as GET, forward as POST, forward as PUT, forward as DELETE };

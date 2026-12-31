@@ -9,6 +9,7 @@ export type CoachEvent = Schemas["CoachEvent"];
 export type CoachState = Schemas["CoachState"];
 export type Dashboard = Schemas["HeroDashboard"];
 export type Decision = Schemas["Decision"];
+export type Exercise = Schemas["ExerciseSummary"];
 export type FolderCheck = Schemas["FolderCheck"];
 export type Hand = Schemas["HandDetail"];
 export type HandPage = Schemas["HandPage"];
@@ -66,6 +67,10 @@ export async function post<T>(path: string, body?: unknown, method = "POST"): Pr
   const json = { "content-type": "application/json" };
   const init = body === undefined ? {} : { headers: json, body: JSON.stringify(body) };
   return (await send(path, { method, ...init })).json();
+}
+
+export async function remove(path: string): Promise<void> {
+  await send(path, { method: "DELETE" });
 }
 
 export async function upload<T>(path: string, files: FileList): Promise<T> {
