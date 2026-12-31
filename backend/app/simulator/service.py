@@ -15,7 +15,7 @@ from app.hands.queries import FORCED, HandAction, HandPlayerDetail, get_hand
 from app.parsers.base import HandError
 from app.parsers.model import ActionType, Street
 from app.parsers.positions import assign_positions
-from app.simulator.engine import IllegalAction, Move, Seat, Table, settle
+from app.simulator.engine import PRECISION, IllegalAction, Move, Seat, Table, settle
 
 BOARD_CARDS = {Street.PREFLOP: 0, Street.FLOP: 3, Street.TURN: 4, Street.RIVER: 5}
 RAISE_SIZES = (("×2,5", Decimal("2.5")), ("×3", Decimal(3)), ("×4", Decimal(4)))
@@ -71,6 +71,9 @@ class SimulationDetail(BaseModel):
     created_at: datetime
     table_name: str
     stakes: str
+    # Pour afficher les montants dans la devise de la main.
+    big_blind: float
+    currency: str
     max_seats: int
     button_seat: int
     players: list[SimulatedPlayer]
@@ -354,7 +357,7 @@ def _reachable_pot(table: Table) -> Decimal:
     return sum((min(amount, limit) for amount in table.invested.values()), Decimal(0))
 
 
-def _turn(table: Table, hero_id: int) -> Turn:
+def _turn(table: Table, hero_id: int, big_blind: Decimal) -> Turn:
     player, choices, pot = table.to_act, table.choices(), _reachable_pot(table)
     assert player is not None
     required = None
@@ -369,11 +372,11 @@ def _turn(table: Table, hero_id: int) -> Turn:
         aggression=choices.aggression,
         min_total_bb=choices.min_total,
         max_total_bb=choices.max_total,
-        sizes=_sizes(table) if choices.aggression else [],
+        sizes=_sizes(table, big_blind) if choices.aggression else [],
     )
 
 
-def _sizes(table: Table) -> list[Size]:
+def _sizes(table: Table, big_blind: Decimal) -> list[Size]:
     """Montants proposés d'un clic. N'importe quel autre montant permis reste possible."""
     choices = table.choices()
     if choices.aggression is ActionType.BET:
@@ -382,7 +385,9 @@ def _sizes(table: Table) -> list[Size]:
         wanted = [(label, table.highest * factor) for label, factor in RAISE_SIZES]
     sizes: dict[Decimal, str] = {}
     for label, total in wanted:
-        total = round(total, 1)
+        # Un montant rond en bb, puis un nombre entier de centimes.
+        cents = round(round(total, 1) * big_blind, 2)
+        total = (cents / big_blind).quantize(PRECISION)
         if choices.min_total <= total < choices.max_total:
             sizes.setdefault(total, label)
     sizes[choices.max_total] = "Tapis"
@@ -416,6 +421,8 @@ def describe_simulation(db: Session, simulation: Simulation) -> SimulationDetail
         created_at=simulation.created_at,
         table_name=hand.table_name,
         stakes=hand.stakes,
+        big_blind=hand.big_blind,
+        currency=hand.devise,
         max_seats=hand.nb_sieges,
         button_seat=simulation.button_seat,
         players=[
@@ -445,7 +452,7 @@ def describe_simulation(db: Session, simulation: Simulation) -> SimulationDetail
             )
             for player in table.order
         ],
-        turn=None if table.to_act is None else _turn(table, hero_of(simulation)),
+        turn=None if table.to_act is None else _turn(table, hero_of(simulation), hand.big_blind),
         finished=table.finished,
         showdown=table.showdown,
     )

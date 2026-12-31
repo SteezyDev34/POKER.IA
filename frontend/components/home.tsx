@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Dashboard as DashboardData, HandPage, Settings } from "@/lib/api";
-import { bb, count, formatDate, signedBb } from "@/lib/format";
+import { bb, count, formatDate } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { Cards } from "./cards";
 import { Dashboard } from "./dashboard";
 import { FolderForm } from "./folder-form";
 import { ImportPanel } from "./import-panel";
+import { useMoney } from "./money";
 import { Notice } from "./notice";
 
 const PAGE_SIZE = 50;
@@ -206,7 +207,8 @@ function HandList({ settings }: { settings: Settings }) {
 }
 
 export function Result({ value }: { value: number | null }) {
+  const { signed } = useMoney();
   if (value === null) return "–";
   const tone = value > 0 ? "won" : value < 0 ? "lost" : "muted";
-  return <span className={tone}>{signedBb(value)}</span>;
+  return <span className={tone}>{signed(value)}</span>;
 }

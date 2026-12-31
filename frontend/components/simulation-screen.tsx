@@ -19,6 +19,7 @@ import { useApi } from "@/lib/use-api";
 import { AdvicePanel } from "./advice-panel";
 import { DealPicker } from "./deal-picker";
 import { Result } from "./home";
+import { MoneyProvider, UnitSwitch, useMoney } from "./money";
 import { Notice } from "./notice";
 import { PlayerPanel } from "./player-panel";
 import { PokerTable } from "./poker-table";
@@ -35,11 +36,16 @@ export function SimulationScreen({ id }: { id: string }) {
       </Notice>
     );
   }
-  return data ? <Play initial={data} /> : null;
+  return data ? (
+    <MoneyProvider bigBlind={data.big_blind} currency={data.currency}>
+      <Play initial={data} />
+    </MoneyProvider>
+  ) : null;
 }
 
 function Play({ initial }: { initial: Simulation }) {
   const router = useRouter();
+  const money = useMoney();
   const [simulation, setSimulation] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -95,6 +101,7 @@ function Play({ initial }: { initial: Simulation }) {
         <span className="badge neutral">Simulation</span>
         <Link href={`/mains/${simulation.hand_id}`}>Main d&apos;origine</Link>
         {simulation.finished && <Result value={hero.result_bb} />}
+        <UnitSwitch bigBlind={simulation.big_blind} currency={simulation.currency} />
       </div>
       <div className="review">
         <div className="stack">
@@ -107,8 +114,8 @@ function Play({ initial }: { initial: Simulation }) {
             />
             {turn && speaker && (
               <TurnPanel
-                // Un nouveau tour efface le montant tapé pour le précédent.
-                key={actions.length}
+                // Un nouveau tour ou une autre unité efface le montant déjà tapé.
+                key={`${actions.length}-${money.unit}`}
                 turn={turn}
                 name={speaker.is_hero ? null : `${speaker.pseudo} (${speaker.position})`}
                 busy={busy}
@@ -116,7 +123,7 @@ function Play({ initial }: { initial: Simulation }) {
               />
             )}
             {simulation.finished && <Ending simulation={simulation} />}
-            {error && <Notice tone="error">{error}</Notice>}
+            {error && <Notice tone="error">{money.text(error)}</Notice>}
             <div className="replay-controls">
               <button
                 type="button"
@@ -204,6 +211,7 @@ function Ending({ simulation }: { simulation: Simulation }) {
 }
 
 function Log({ simulation }: { simulation: Simulation }) {
+  const { amount } = useMoney();
   const heroId = simulation.players.find((player) => player.is_hero)?.player_id;
   const played = simulation.actions.filter((action) => !isForced(action));
   const streets = [...new Set(played.map((action) => action.street))];
@@ -217,7 +225,8 @@ function Log({ simulation }: { simulation: Simulation }) {
               .filter((action) => action.street === street)
               .map((action, index) => (
                 <span key={index} className={action.player_id === heroId ? "hero" : undefined}>
-                  {action.player_id === heroId ? "Toi" : action.pseudo} : {describeAction(action)}
+                  {action.player_id === heroId ? "Toi" : action.pseudo} :{" "}
+                  {describeAction(action, amount)}
                 </span>
               ))}
           </div>

@@ -39,24 +39,27 @@ export const STREET_NAMES: Record<Street, string> = {
 };
 
 /** « relance à 3 bb », à la troisième personne. */
-export function describeAction(action: Pick<Action, "type" | "amount_bb" | "street_total_bb" | "all_in">) {
+export function describeAction(
+  action: Pick<Action, "type" | "amount_bb" | "street_total_bb" | "all_in">,
+  amount = bb,
+) {
   const words: Record<Action["type"], string> = {
-    ante: `ante ${bb(action.amount_bb)}`,
-    small_blind: `petite blinde ${bb(action.amount_bb)}`,
-    big_blind: `grosse blinde ${bb(action.amount_bb)}`,
-    extra_blind: `blinde ${bb(action.amount_bb)}`,
+    ante: `ante ${amount(action.amount_bb)}`,
+    small_blind: `petite blinde ${amount(action.amount_bb)}`,
+    big_blind: `grosse blinde ${amount(action.amount_bb)}`,
+    extra_blind: `blinde ${amount(action.amount_bb)}`,
     fold: "se couche",
     check: "checke",
-    call: `paie ${bb(action.amount_bb)}`,
-    bet: `mise ${bb(action.street_total_bb)}`,
-    raise: `relance à ${bb(action.street_total_bb)}`,
+    call: `paie ${amount(action.amount_bb)}`,
+    bet: `mise ${amount(action.street_total_bb)}`,
+    raise: `relance à ${amount(action.street_total_bb)}`,
   };
   return words[action.type] + (action.all_in ? " (tapis)" : "");
 }
 
 /** « Relancer à 3 bb » : un choix, joué ou conseillé. */
-export function describeMove(type: Action["type"], total: number | null) {
-  const size = total === null ? "" : ` ${bb(total)}`;
+export function describeMove(type: Action["type"], total: number | null, amount = bb) {
+  const size = total === null ? "" : ` ${amount(total)}`;
   const words: Partial<Record<Action["type"], string>> = {
     fold: "Se coucher",
     check: "Checker",

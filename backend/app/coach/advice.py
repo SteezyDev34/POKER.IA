@@ -209,6 +209,9 @@ def _shown(detail: SimulationDetail) -> dict[str, object]:
             "hand_id": True,
             "mode": True,
             "created_at": True,
+            # Le coach raisonne en bb : la conversion se fait à l'affichage.
+            "big_blind": True,
+            "currency": True,
             "start": True,
             "finished": True,
             "showdown": True,
