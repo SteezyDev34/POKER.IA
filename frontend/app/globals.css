@@ -158,6 +158,11 @@ textarea {
   margin-inline: auto;
 }
 
+.ranges {
+  max-width: 1000px;
+  margin-inline: auto;
+}
+
 .card {
   display: grid;
   gap: 0.75rem;
@@ -789,13 +794,52 @@ th {
 }
 
 .range-grid td {
-  height: 2.6rem;
+  height: min(4rem, 7vw);
   padding: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--raised);
-  color: var(--muted);
-  font-size: 0.85rem;
-  text-align: center;
+}
+
+/* Les cartes rétrécissent avec la grille. */
+.hand-cards {
+  font-size: min(1rem, 1.75vw);
+  display: flex;
+  justify-content: center;
+}
+
+.hand-card {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 1.9em;
+  height: 2.9em;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 0 3px #0007;
+  line-height: 1;
+}
+
+.hand-card + .hand-card {
+  margin-left: -0.25em;
+}
+
+.hand-card b {
+  font-size: 1.25em;
+  letter-spacing: -0.06em;
+}
+
+.hand-card > span {
+  font-size: 1.3em;
+}
+
+/* Sur un téléphone, les cartes seraient illisibles : le nom de la main les remplace. */
+.hand-name {
+  display: none;
+}
+
+/* Mains à coucher : les cartes s'effacent pour laisser ressortir les autres. */
+.range-grid td:not([class]) .hand-cards {
+  opacity: 0.35;
 }
 
 .range-legend {
@@ -836,11 +880,6 @@ th {
 .swatch.call,
 .range-grid .call {
   background: light-dark(#1d57b8, #7fb0ff);
-}
-
-.range-grid :is(.raise, .reraise, .call) {
-  color: var(--on-accent);
-  font-weight: 600;
 }
 
 /* Coach */
@@ -1066,7 +1105,24 @@ th {
 
   .range-grid td {
     height: 1.7rem;
+    border-radius: 3px;
+    color: var(--muted);
     font-size: 0.62rem;
+    text-align: center;
+  }
+
+  .range-grid td[class] {
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .hand-cards,
+  .hand-cards-note {
+    display: none;
+  }
+
+  .hand-name {
+    display: revert;
   }
 
   .poker-table {
