@@ -3,6 +3,7 @@
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
@@ -11,9 +12,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 
+from app.api.coach import client_factory
 from app.config import get_settings
 from app.db.session import get_engine, get_session
 from app.main import app
+from tests.fake_claude import FakeClaude
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -65,3 +68,15 @@ def api(client: TestClient, db: Session) -> Iterator[TestClient]:
     app.dependency_overrides[get_session] = lambda: db
     yield client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def coach(api: TestClient) -> Iterator[Any]:
+    """`coach(réponses…)` branche Claude Code sur une fausse API."""
+
+    def plug(*replies: Any) -> FakeClaude:
+        fake = FakeClaude(*replies)
+        app.dependency_overrides[client_factory] = lambda: lambda _: fake.client
+        return fake
+
+    yield plug

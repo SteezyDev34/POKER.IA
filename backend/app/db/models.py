@@ -212,6 +212,33 @@ class HandImportError(Base):
     )
 
 
+class SimulationMode(enum.StrEnum):
+    # Le vrai coup, repris à un moment choisi.
+    REPLAY = "replay"
+    # Une nouvelle donne avec les mêmes joueurs.
+    DEAL = "deal"
+
+
+class Simulation(Base):
+    """Main jouée dans le simulateur. À part des vraies mains : elle n'entre dans aucune stat."""
+
+    __tablename__ = "simulations"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    # Main importée d'où viennent les joueurs.
+    hand_id: Mapped[int] = mapped_column(ForeignKey("hands.id", ondelete="CASCADE"), index=True)
+    mode: Mapped[SimulationMode] = mapped_column(fixed_values(SimulationMode, "mode"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    button_seat: Mapped[int] = mapped_column(SmallInteger)
+    # Joueurs avec leurs cartes, y compris celles que l'interface et le coach ne voient pas encore.
+    players: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # Les cinq cartes, tirées dès le début : revenir en arrière ne change pas la suite.
+    board: Mapped[str] = mapped_column(String(14))
+    actions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # Nombre d'actions posées au départ, qu'on ne peut pas annuler.
+    start: Mapped[int] = mapped_column(SmallInteger)
+
+
 class CoachProvider(enum.StrEnum):
     """Ce qui paie les réponses du coach."""
 
@@ -236,6 +263,7 @@ class AppSettings(Base):
 class RunKind(enum.StrEnum):
     HAND = "hand"
     QUESTION = "question"
+    SIMULATION = "simulation"
 
 
 class RunStatus(enum.StrEnum):
@@ -250,7 +278,7 @@ class StepKind(enum.StrEnum):
 
 
 class CoachRun(Base):
-    """Une demande faite au coach : l'analyse d'une main ou une question."""
+    """Une demande faite au coach : analyse d'une main, question ou conseil en simulation."""
 
     __tablename__ = "coach_runs"
 
@@ -258,6 +286,10 @@ class CoachRun(Base):
     kind: Mapped[RunKind] = mapped_column(fixed_values(RunKind, "kind"))
     hand_id: Mapped[int | None] = mapped_column(
         ForeignKey("hands.id", ondelete="CASCADE"), index=True
+    )
+    # Pour un conseil donné dans le simulateur ; `hand_id` est alors la main d'origine.
+    simulation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("simulations.id", ondelete="CASCADE"), index=True
     )
     question: Mapped[str | None] = mapped_column(Text)
     model: Mapped[str] = mapped_column(String(64))

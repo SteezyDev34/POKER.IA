@@ -13,6 +13,7 @@ import { Result } from "./home";
 import { Notice } from "./notice";
 import { PlayerPanel } from "./player-panel";
 import { PokerTable } from "./poker-table";
+import { StartSimulation } from "./start-simulation";
 
 const POLL_MS = 3000;
 
@@ -109,6 +110,14 @@ function Review({ hand }: { hand: Hand }) {
                 Fin
               </button>
             </div>
+            {hero && (
+              <StartSimulation
+                handId={hand.id}
+                // Actions déjà faites au moment affiché.
+                played={replay.actionFrames.filter((frame) => frame <= index).length}
+                finished={replay.frames[index].toAct === null}
+              />
+            )}
             <ActionLog hand={hand} replay={replay} index={index} onSelect={setIndex} />
           </section>
           <PlayerPanel

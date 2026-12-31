@@ -1,0 +1,448 @@
+"""Simulations enregistrées : création depuis une main, actions validées à la main, état affiché."""
+
+import random
+from datetime import datetime
+from decimal import Decimal
+
+import eval7
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import Hand, HandPlayer, Simulation, SimulationMode
+from app.equity.service import RANKS, SUITS, pot_odds
+from app.hands.queries import FORCED, HandAction, HandPlayerDetail, get_hand
+from app.parsers.base import HandError
+from app.parsers.model import ActionType, Street
+from app.parsers.positions import assign_positions
+from app.simulator.engine import IllegalAction, Move, Seat, Table, settle
+
+BOARD_CARDS = {Street.PREFLOP: 0, Street.FLOP: 3, Street.TURN: 4, Street.RIVER: 5}
+RAISE_SIZES = (("×2,5", Decimal("2.5")), ("×3", Decimal(3)), ("×4", Decimal(4)))
+BET_SIZES = (
+    ("1/3 pot", Decimal(1) / 3),
+    ("1/2 pot", Decimal("0.5")),
+    ("3/4 pot", Decimal("0.75")),
+    ("Pot", Decimal(1)),
+)
+
+
+class SimulatedPlayer(HandPlayerDetail):
+    # Cartes de la vraie main. Sinon, elles ont été tirées au hasard.
+    real_cards: bool
+
+
+class SeatState(BaseModel):
+    player_id: int
+    stack_bb: float
+    # Mise devant le joueur, sur la street en cours.
+    bet_bb: float
+    folded: bool
+
+
+class Size(BaseModel):
+    label: str
+    total_bb: float
+
+
+class Turn(BaseModel):
+    """Le joueur qui doit parler, et tout ce que les règles lui permettent."""
+
+    player_id: int
+    is_hero: bool
+    can_check: bool
+    to_call_bb: float
+    # Equity minimale pour payer, en %. Vide s'il n'y a rien à payer.
+    required_equity: float | None
+    # `bet`, `raise`, ou vide s'il ne peut pas miser. Montants : mise totale sur la street.
+    aggression: ActionType | None
+    min_total_bb: float
+    max_total_bb: float
+    sizes: list[Size]
+
+
+class SimulationDetail(BaseModel):
+    """Montants en big blinds. Les cartes adverses n'apparaissent qu'à l'abattage."""
+
+    id: int
+    hand_id: int
+    session_id: int | None
+    mode: SimulationMode
+    created_at: datetime
+    table_name: str
+    stakes: str
+    max_seats: int
+    button_seat: int
+    players: list[SimulatedPlayer]
+    actions: list[HandAction]
+    # Nombre d'actions posées au départ, qu'on ne peut pas annuler.
+    start: int
+    street: Street
+    # Cartes communes visibles.
+    board: str
+    pot_bb: float
+    seats: list[SeatState]
+    turn: Turn | None
+    finished: bool
+    showdown: bool
+
+
+class SimulationSummary(BaseModel):
+    id: int
+    hand_id: int
+    mode: SimulationMode
+    created_at: datetime
+    table_name: str
+    stakes: str
+    position: str
+    cards: str
+    board: str
+    finished: bool
+
+
+def create_simulation(
+    db: Session, hand_id: int, mode: SimulationMode, played: int = 0
+) -> Simulation | None:
+    """Part d'une main importée. `played` : nombre d'actions du vrai coup à garder.
+
+    None : la main n'existe pas.
+    """
+    hand = get_hand(db, hand_id)
+    if hand is None:
+        return None
+    if not any(player.is_hero for player in hand.players):
+        raise IllegalAction("Tu ne joues pas dans cette main : choisis-en une autre.")
+    if len(hand.players) < 2:
+        raise IllegalAction("Il faut au moins deux joueurs.")
+    # Lu en base plutôt que dans le détail, qui arrondit les montants à des flottants.
+    row = db.get_one(Hand, hand_id)
+
+    if mode is SimulationMode.DEAL:
+        occupied = sorted(player.seat for player in row.players)
+        # Siège du bouton vide : le dernier joueur avant les blindes en joue le rôle.
+        before = [seat for seat in occupied if seat <= row.button_seat]
+        return _deal(db, row, before[-1] if before else occupied[-1])
+
+    moves = [
+        Move(
+            street=action.street,
+            player_id=action.player_id,
+            type=action.type,
+            amount=action.montant_bb,
+            total=action.mise_totale_bb,
+            all_in=action.all_in,
+        )
+        for action in row.actions
+    ]
+    forced = sum(move.type in FORCED for move in moves)
+    kept = moves[: max(played, forced)]
+    known = {player.player_id: player.cartes for player in row.players if player.cartes}
+    simulation = _add(
+        db, row, mode, row.button_seat, _positions(row), kept, known, row.board.split()
+    )
+    if _table(simulation).to_act is None:
+        raise IllegalAction("Le coup est déjà fini à ce moment : reviens plus tôt dans la main.")
+    db.commit()
+    return simulation
+
+
+def next_deal(db: Session, simulation: Simulation) -> Simulation:
+    """Nouvelle donne avec les mêmes joueurs et leurs stacks de départ ; le bouton avance."""
+    occupied = sorted(player["seat"] for player in simulation.players)
+    after = [seat for seat in occupied if seat > simulation.button_seat]
+    return _deal(db, db.get_one(Hand, simulation.hand_id), after[0] if after else occupied[0])
+
+
+def _deal(db: Session, hand: Hand, button: int) -> Simulation:
+    seats = {player.seat: player for player in hand.players}
+    occupied = sorted(seats, key=lambda seat: (seat <= button, seat))
+    # En duel, le bouton paie la petite blinde.
+    small, big = (button, occupied[0]) if len(occupied) == 2 else occupied[:2]
+    antes = [action.montant_bb for action in hand.actions if action.type is ActionType.ANTE]
+    posts = [(seat, ActionType.ANTE, max(antes)) for seat in occupied] if antes else []
+    posts += [
+        (small, ActionType.SMALL_BLIND, round(hand.small_blind / hand.big_blind, 4)),
+        (big, ActionType.BIG_BLIND, Decimal(1)),
+    ]
+    left = {seat: player.stack_bb for seat, player in seats.items()}
+    moves = []
+    for seat, kind, wanted in posts:
+        amount = min(wanted, left[seat])
+        if amount <= 0:
+            continue
+        left[seat] -= amount
+        moves.append(
+            Move(
+                street=Street.PREFLOP,
+                player_id=seats[seat].player_id,
+                type=kind,
+                amount=amount,
+                total=Decimal(0) if kind is ActionType.ANTE else amount,
+                all_in=left[seat] == 0,
+            )
+        )
+    try:
+        by_seat = assign_positions(list(seats), button, small, big)
+    except HandError as error:
+        raise IllegalAction(f"Donne impossible : {error}.") from error
+    positions = {seats[seat].player_id: position for seat, position in by_seat.items()}
+    simulation = _add(db, hand, SimulationMode.DEAL, button, positions, moves, {}, [])
+    db.commit()
+    return simulation
+
+
+def _positions(hand: Hand) -> dict[int, str]:
+    return {player.player_id: player.position for player in hand.players}
+
+
+def _add(
+    db: Session,
+    hand: Hand,
+    mode: SimulationMode,
+    button: int,
+    positions: dict[int, str],
+    moves: list[Move],
+    known: dict[int, str],
+    board: list[str],
+) -> Simulation:
+    """Tire les cartes inconnues et enregistre la simulation, sans la valider."""
+    used = {*board, *(card for cards in known.values() for card in cards.split())}
+    deck = [rank + suit for rank in RANKS for suit in SUITS if rank + suit not in used]
+    random.SystemRandom().shuffle(deck)
+
+    def described(player: HandPlayer) -> dict[str, object]:
+        cards = known.get(player.player_id)
+        return {
+            "player_id": player.player_id,
+            "pseudo": player.player.pseudo,
+            "seat": player.seat,
+            "position": positions[player.player_id],
+            "stack_bb": str(player.stack_bb),
+            "cards": cards or f"{deck.pop()} {deck.pop()}",
+            "is_hero": player.est_heros,
+            "real_cards": cards is not None,
+        }
+
+    players = [described(player) for player in hand.players]
+    simulation = Simulation(
+        hand_id=hand.id,
+        mode=mode,
+        button_seat=button,
+        players=players,
+        board=" ".join([*board, *(deck.pop() for _ in range(5 - len(board)))]),
+        actions=[move.model_dump(mode="json") for move in moves],
+        start=len(moves),
+    )
+    db.add(simulation)
+    db.flush()
+    return simulation
+
+
+def find_simulation(db: Session, simulation_id: int, lock: bool = False) -> Simulation | None:
+    query = select(Simulation).where(Simulation.id == simulation_id)
+    return db.scalar(
+        query.with_for_update().execution_options(populate_existing=True) if lock else query
+    )
+
+
+def play(
+    db: Session, simulation: Simulation, kind: ActionType, total: Decimal | None = None
+) -> None:
+    """Valide l'action du joueur dont c'est le tour."""
+    move = _table(simulation).play(kind, total)
+    simulation.actions = [*simulation.actions, move.model_dump(mode="json")]
+    db.commit()
+
+
+def rewind(db: Session, simulation: Simulation, keep: int) -> None:
+    """Annule les dernières actions pour n'en garder que `keep`, mises de départ comprises."""
+    if not simulation.start <= keep <= len(simulation.actions):
+        raise IllegalAction("Impossible de revenir avant le début de la simulation.")
+    simulation.actions = simulation.actions[:keep]
+    db.commit()
+
+
+def moves_of(simulation: Simulation) -> list[Move]:
+    return [Move.model_validate(action) for action in simulation.actions]
+
+
+def _table(simulation: Simulation) -> Table:
+    return _run(simulation)[0]
+
+
+def _run(simulation: Simulation) -> tuple[Table, list[HandAction]]:
+    """Refait la main depuis le début, et décrit chaque action comme celles des vraies mains."""
+    names = {player["player_id"]: player["pseudo"] for player in simulation.players}
+    table = Table(
+        (
+            Seat(player["player_id"], player["seat"], Decimal(player["stack_bb"]))
+            for player in simulation.players
+        ),
+        simulation.button_seat,
+    )
+    moves = moves_of(simulation)
+    forced = [move for move in moves if move.type in FORCED]
+    described = []
+
+    def describe(move: Move, pot: Decimal, to_call: Decimal | None) -> None:
+        described.append(
+            HandAction(
+                street=move.street,
+                player_id=move.player_id,
+                pseudo=names[move.player_id],
+                type=move.type,
+                amount_bb=move.amount,
+                street_total_bb=move.total,
+                all_in=move.all_in,
+                pot_before_bb=pot,
+                to_call_bb=to_call,
+            )
+        )
+
+    posted = Decimal(0)
+    for move in forced:
+        describe(move, posted, None)
+        posted += move.amount
+    table.post(forced)
+    for move in moves[len(forced) :]:
+        if table.to_act is not None:
+            describe(move, _reachable_pot(table), table.choices().to_call)
+        table.replay(move)
+    return table, described
+
+
+def _reachable_pot(table: Table) -> Decimal:
+    """Pot que peut gagner le joueur s'il paie : limité s'il n'a pas assez pour tout payer."""
+    player = table.to_act
+    assert player is not None
+    to_call = table.choices().to_call
+    if table.bets[player] + to_call >= table.highest:
+        return table.pot
+    limit = table.invested[player] + to_call
+    return sum((min(amount, limit) for amount in table.invested.values()), Decimal(0))
+
+
+def _turn(table: Table, hero_id: int) -> Turn:
+    player, choices, pot = table.to_act, table.choices(), _reachable_pot(table)
+    assert player is not None
+    required = None
+    if 0 < choices.to_call <= pot:
+        required = round(pot_odds(pot, choices.to_call).required_equity, 2)
+    return Turn(
+        player_id=player,
+        is_hero=player == hero_id,
+        can_check=choices.can_check,
+        to_call_bb=choices.to_call,
+        required_equity=required,
+        aggression=choices.aggression,
+        min_total_bb=choices.min_total,
+        max_total_bb=choices.max_total,
+        sizes=_sizes(table) if choices.aggression else [],
+    )
+
+
+def _sizes(table: Table) -> list[Size]:
+    """Montants proposés d'un clic. N'importe quel autre montant permis reste possible."""
+    choices = table.choices()
+    if choices.aggression is ActionType.BET:
+        wanted = [(label, table.pot * share) for label, share in BET_SIZES]
+    else:
+        wanted = [(label, table.highest * factor) for label, factor in RAISE_SIZES]
+    sizes: dict[Decimal, str] = {}
+    for label, total in wanted:
+        total = round(total, 1)
+        if choices.min_total <= total < choices.max_total:
+            sizes.setdefault(total, label)
+    sizes[choices.max_total] = "Tapis"
+    return [Size(label=label, total_bb=total) for total, label in sizes.items()]
+
+
+def hero_of(simulation: Simulation) -> int:
+    return next(player["player_id"] for player in simulation.players if player["is_hero"])
+
+
+def describe_simulation(db: Session, simulation: Simulation) -> SimulationDetail:
+    hand = db.get_one(Hand, simulation.hand_id)
+    table, actions = _run(simulation)
+    board = simulation.board.split()[: BOARD_CARDS[table.street]]
+    results = dict.fromkeys(table.order, Decimal(0))
+    if table.finished:
+        strengths = {}
+        if table.showdown:
+            strengths = {
+                player["player_id"]: eval7.evaluate(
+                    [eval7.Card(card) for card in [*player["cards"].split(), *board]]
+                )
+                for player in simulation.players
+            }
+        results = settle(table, strengths)
+    return SimulationDetail(
+        id=simulation.id,
+        hand_id=hand.id,
+        session_id=hand.session_id,
+        mode=simulation.mode,
+        created_at=simulation.created_at,
+        table_name=hand.table_name,
+        stakes=hand.stakes,
+        max_seats=hand.nb_sieges,
+        button_seat=simulation.button_seat,
+        players=[
+            SimulatedPlayer.model_validate(
+                player
+                | {
+                    "result_bb": results[player["player_id"]],
+                    "cards": player["cards"]
+                    if player["is_hero"]
+                    or (table.showdown and player["player_id"] not in table.folded)
+                    else None,
+                }
+            )
+            for player in simulation.players
+        ],
+        actions=actions,
+        start=simulation.start,
+        street=table.street,
+        board=" ".join(board),
+        pot_bb=table.pot,
+        seats=[
+            SeatState(
+                player_id=player,
+                stack_bb=table.left[player],
+                bet_bb=table.bets[player],
+                folded=player in table.folded,
+            )
+            for player in table.order
+        ],
+        turn=None if table.to_act is None else _turn(table, hero_of(simulation)),
+        finished=table.finished,
+        showdown=table.showdown,
+    )
+
+
+def list_simulations(db: Session, limit: int) -> list[SimulationSummary]:
+    """Dernières simulations, de la plus récente à la plus ancienne."""
+    rows = db.execute(
+        select(Simulation, Hand)
+        .join(Hand, Hand.id == Simulation.hand_id)
+        .order_by(Simulation.id.desc())
+        .limit(limit)
+    )
+    found = []
+    for simulation, hand in rows:
+        hero = next(player for player in simulation.players if player["is_hero"])
+        table = _table(simulation)
+        found.append(
+            SimulationSummary(
+                id=simulation.id,
+                hand_id=hand.id,
+                mode=simulation.mode,
+                created_at=simulation.created_at,
+                table_name=hand.table_name,
+                stakes=hand.stakes,
+                position=hero["position"],
+                cards=hero["cards"],
+                board=" ".join(simulation.board.split()[: BOARD_CARDS[table.street]]),
+                finished=table.finished,
+            )
+        )
+    return found

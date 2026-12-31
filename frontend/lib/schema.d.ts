@@ -412,6 +412,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/hands/{hand_id}/simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create
+         * @description Amène les joueurs d'une main dans le simulateur : le vrai coup, ou une nouvelle donne.
+         */
+        post: operations["create_hands__hand_id__simulations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Simulations
+         * @description Dernières simulations, de la plus récente à la plus ancienne.
+         */
+        get: operations["read_simulations_simulations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/simulations/{simulation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Simulation
+         * @description La table, les actions validées et ce que peut faire le joueur dont c'est le tour.
+         */
+        get: operations["read_simulation_simulations__simulation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/simulations/{simulation_id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Play Action
+         * @description Valide l'action du joueur dont c'est le tour, héros ou adversaire.
+         */
+        post: operations["play_action_simulations__simulation_id__actions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/simulations/{simulation_id}/rewind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewind Actions
+         * @description Annule les dernières actions. Les cartes à venir restent les mêmes.
+         */
+        post: operations["rewind_actions_simulations__simulation_id__rewind_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/simulations/{simulation_id}/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deal Next
+         * @description Nouvelle donne avec les mêmes joueurs : le bouton avance d'un siège.
+         */
+        post: operations["deal_next_simulations__simulation_id__next_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/simulations/{simulation_id}/coach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Advices
+         * @description Conseils déjà donnés pour les actions actuelles, sans appeler l'IA.
+         */
+        get: operations["read_advices_simulations__simulation_id__coach_get"];
+        put?: never;
+        /**
+         * Ask Advice
+         * @description Demande au coach les possibilités du héros. Consomme l'abonnement ou la clé API.
+         */
+        post: operations["ask_advice_simulations__simulation_id__coach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/simulations/{simulation_id}/coach/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Follow Advice
+         * @description Même demande, avec l'avancement au fur et à mesure.
+         */
+        post: operations["follow_advice_simulations__simulation_id__coach_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -421,6 +585,33 @@ export interface components {
          * @enum {string}
          */
         ActionType: "ante" | "small_blind" | "big_blind" | "extra_blind" | "fold" | "check" | "call" | "bet" | "raise";
+        /** Advice */
+        Advice: {
+            /** Run Id */
+            run_id: number;
+            /** Simulation Id */
+            simulation_id: number;
+            /** Step */
+            step: number;
+            street: components["schemas"]["Street"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            proposal: components["schemas"]["Proposal"];
+            /** Equity */
+            equity: number | null;
+            /** Required Equity */
+            required_equity: number | null;
+            /** Unverified Numbers */
+            unverified_numbers: string[];
+        };
+        /**
+         * AdviceRequest
+         * @description Vide, mais obligatoire : un autre site ne peut pas consommer l'abonnement.
+         */
+        AdviceRequest: Record<string, never>;
         /** AnalysisRequest */
         AnalysisRequest: {
             /**
@@ -571,7 +762,7 @@ export interface components {
              */
             type: "done";
             /** Result */
-            result: components["schemas"]["HandAnalysis"] | components["schemas"]["Answer"];
+            result: components["schemas"]["HandAnalysis"] | components["schemas"]["Answer"] | components["schemas"]["Advice"];
         };
         /** Equity */
         Equity: {
@@ -905,6 +1096,11 @@ export interface components {
             gaps: string[];
         };
         /**
+         * Judgement
+         * @enum {string}
+         */
+        Judgement: "conseillée" | "possible" | "à éviter";
+        /**
          * Level
          * @description Place de la moyenne des adversaires par rapport aux repères.
          * @enum {string}
@@ -974,6 +1170,23 @@ export interface components {
             /** Most Seen Hands */
             most_seen_hands: number;
         };
+        /** Option */
+        Option: {
+            /** @description Action, parmi celles qui sont permises */
+            move: components["schemas"]["Move"];
+            /**
+             * Total Bb
+             * @description Mise totale sur la street, en bb, pour bet ou raise
+             */
+            total_bb: number | null;
+            /** @description « conseillée » pour une seule option */
+            judgement: components["schemas"]["Judgement"];
+            /**
+             * Reason
+             * @description Ce qu'elle vise et ce qu'elle risque, en 1 à 3 phrases
+             */
+            reason: string;
+        };
         /**
          * PingEvent
          * @description Rien de neuf, mais le travail continue.
@@ -985,6 +1198,14 @@ export interface components {
              * @constant
              */
             type: "ping";
+        };
+        /** PlayRequest */
+        PlayRequest: {
+            /** Step */
+            step: number;
+            type: components["schemas"]["ActionType"];
+            /** Total Bb */
+            total_bb?: number | string | null;
         };
         /** PlayerProfile */
         PlayerProfile: {
@@ -1040,6 +1261,38 @@ export interface components {
             /** Smoothed */
             smoothed: number | null;
             confidence: components["schemas"]["Confidence"];
+        };
+        /** Proposal */
+        Proposal: {
+            /**
+             * Situation
+             * @description Ce que racontent les actions déjà faites, en 1 à 3 phrases
+             */
+            situation: string;
+            /** @description null seulement si personne n'a encore misé ni relancé sur la street */
+            villain: components["schemas"]["VillainRange"] | null;
+            /**
+             * Options
+             * @description De 2 à 4 possibilités, la conseillée d'abord
+             */
+            options: components["schemas"]["Option"][];
+            /**
+             * Adjustment
+             * @description Ce que le profil adverse change, avec son nombre de mains
+             */
+            adjustment: string;
+            /**
+             * Plan
+             * @description La suite selon la réaction adverse et les cartes
+             */
+            plan: string;
+            /** @description « référence » seulement si un outil a renvoyé cette source */
+            source: components["schemas"]["Source"];
+            /**
+             * Reference
+             * @description Source citée, ou ce que la déduction suppose
+             */
+            reference: string;
         };
         /** QuestionRequest */
         QuestionRequest: {
@@ -1124,6 +1377,14 @@ export interface components {
             /** Equity Gap */
             equity_gap: number | null;
         };
+        /** RewindRequest */
+        RewindRequest: {
+            /**
+             * Keep
+             * @description Nombre d'actions à garder, mises de départ comprises
+             */
+            keep: number;
+        };
         /** RunDetail */
         RunDetail: {
             /** Id */
@@ -1156,12 +1417,23 @@ export interface components {
          * RunKind
          * @enum {string}
          */
-        RunKind: "hand" | "question";
+        RunKind: "hand" | "question" | "simulation";
         /**
          * RunStatus
          * @enum {string}
          */
         RunStatus: "running" | "done" | "failed";
+        /** SeatState */
+        SeatState: {
+            /** Player Id */
+            player_id: number;
+            /** Stack Bb */
+            stack_bb: number;
+            /** Bet Bb */
+            bet_bb: number;
+            /** Folded */
+            folded: boolean;
+        };
         /**
          * SessionHand
          * @description Une main vue du côté d'un joueur. Montants en big blinds.
@@ -1237,6 +1509,127 @@ export interface components {
              * @example ~/Documents/winamax/accounts/COMPTE/history
              */
             history_folder: string;
+        };
+        /** SimulatedPlayer */
+        SimulatedPlayer: {
+            /** Player Id */
+            player_id: number;
+            /** Pseudo */
+            pseudo: string;
+            /** Seat */
+            seat: number;
+            /** Position */
+            position: string;
+            /** Stack Bb */
+            stack_bb: number;
+            /** Cards */
+            cards: string | null;
+            /** Is Hero */
+            is_hero: boolean;
+            /** Result Bb */
+            result_bb: number;
+            /** Real Cards */
+            real_cards: boolean;
+        };
+        /**
+         * SimulationCoach
+         * @description Conseils valables pour le déroulement actuel, dans l'ordre. Les lire n'appelle pas l'IA.
+         */
+        SimulationCoach: {
+            /** Advices */
+            advices: components["schemas"]["Advice"][];
+            /** Running */
+            running: boolean;
+        };
+        /**
+         * SimulationDetail
+         * @description Montants en big blinds. Les cartes adverses n'apparaissent qu'à l'abattage.
+         */
+        SimulationDetail: {
+            /** Id */
+            id: number;
+            /** Hand Id */
+            hand_id: number;
+            /** Session Id */
+            session_id: number | null;
+            mode: components["schemas"]["SimulationMode"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Table Name */
+            table_name: string;
+            /** Stakes */
+            stakes: string;
+            /** Max Seats */
+            max_seats: number;
+            /** Button Seat */
+            button_seat: number;
+            /** Players */
+            players: components["schemas"]["SimulatedPlayer"][];
+            /** Actions */
+            actions: components["schemas"]["HandAction"][];
+            /** Start */
+            start: number;
+            street: components["schemas"]["Street"];
+            /** Board */
+            board: string;
+            /** Pot Bb */
+            pot_bb: number;
+            /** Seats */
+            seats: components["schemas"]["SeatState"][];
+            turn: components["schemas"]["Turn"] | null;
+            /** Finished */
+            finished: boolean;
+            /** Showdown */
+            showdown: boolean;
+        };
+        /**
+         * SimulationMode
+         * @enum {string}
+         */
+        SimulationMode: "replay" | "deal";
+        /** SimulationRequest */
+        SimulationRequest: {
+            mode: components["schemas"]["SimulationMode"];
+            /**
+             * Actions
+             * @default 0
+             */
+            actions: number;
+        };
+        /** SimulationSummary */
+        SimulationSummary: {
+            /** Id */
+            id: number;
+            /** Hand Id */
+            hand_id: number;
+            mode: components["schemas"]["SimulationMode"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Table Name */
+            table_name: string;
+            /** Stakes */
+            stakes: string;
+            /** Position */
+            position: string;
+            /** Cards */
+            cards: string;
+            /** Board */
+            board: string;
+            /** Finished */
+            finished: boolean;
+        };
+        /** Size */
+        Size: {
+            /** Label */
+            label: string;
+            /** Total Bb */
+            total_bb: number;
         };
         /**
          * Source
@@ -1324,6 +1717,29 @@ export interface components {
             type: "text";
             /** Text */
             text: string;
+        };
+        /**
+         * Turn
+         * @description Le joueur qui doit parler, et tout ce que les règles lui permettent.
+         */
+        Turn: {
+            /** Player Id */
+            player_id: number;
+            /** Is Hero */
+            is_hero: boolean;
+            /** Can Check */
+            can_check: boolean;
+            /** To Call Bb */
+            to_call_bb: number;
+            /** Required Equity */
+            required_equity: number | null;
+            aggression: components["schemas"]["ActionType"] | null;
+            /** Min Total Bb */
+            min_total_bb: number;
+            /** Max Total Bb */
+            max_total_bb: number;
+            /** Sizes */
+            sizes: components["schemas"]["Size"][];
         };
         /** UnreadableFile */
         UnreadableFile: {
@@ -2173,6 +2589,403 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RangeBook"];
+                };
+            };
+        };
+    };
+    create_hands__hand_id__simulations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hand_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationDetail"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Action impossible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_simulations_simulations_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_simulation_simulations__simulation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationDetail"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    play_action_simulations__simulation_id__actions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationDetail"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Action impossible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rewind_actions_simulations__simulation_id__rewind_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RewindRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationDetail"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Action impossible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deal_next_simulations__simulation_id__next_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationDetail"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Action impossible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_advices_simulations__simulation_id__coach_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationCoach"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_advice_simulations__simulation_id__coach_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Advice"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Demande refusée, sans appeler l'IA */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description L'analyse n'a pas abouti */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description IA indisponible ou compte non connecté */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    follow_advice_simulations__simulation_id__coach_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                simulation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Un événement JSON par ligne ; le dernier est `done` ou `error` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachEvent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

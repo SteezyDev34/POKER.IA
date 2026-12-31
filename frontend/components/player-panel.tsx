@@ -15,7 +15,7 @@ import { Notice } from "./notice";
 import { TermHelp } from "./term-help";
 
 interface Props {
-  hand: Hand;
+  hand: Pick<Hand, "players">;
   players?: TablePlayer[];
   error?: string;
   selectedId: number;

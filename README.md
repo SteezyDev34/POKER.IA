@@ -1,8 +1,8 @@
 # POKER.IA
 
-Assistant de révision poker : il analysera les historiques de mains Winamax (cash game), profilera les adversaires et expliquera les erreurs. Il s'utilise **uniquement après la session**, jamais en temps réel.
+Assistant de révision poker : il analysera les historiques de mains Winamax (cash game), profilera les adversaires et expliquera les erreurs. Il sert à **étudier et simuler des mains après la session**, jamais en temps réel.
 
-État actuel : import des historiques Winamax, stats et profils des joueurs, calcul d'equity, coach IA et interface web pour revoir ses mains. Tout tourne sur l'ordinateur.
+État actuel : import des historiques Winamax, stats et profils des joueurs, calcul d'equity, coach IA, simulateur et interface web pour revoir ses mains. Tout tourne sur l'ordinateur.
 
 ## Installer
 
@@ -59,10 +59,24 @@ L'API et l'interface n'ont pas de mot de passe : ne pas les rendre accessibles d
 7. **Voir les mains à jouer.** « Ranges » affiche la grille des 169 mains de départ pour chaque position, en cash game à 6 joueurs avec 100 bb.
 8. **Comprendre un terme.** Le « ? » à côté d'une stat donne sa définition ; « Plus d'infos » ouvre le « Lexique », qui explique aussi à quoi sert de l'analyser. Les textes sont dans `frontend/lib/glossary.ts`, à revoir si le calcul d'une stat ou `profiles.toml` change.
 9. **Connaître ses adversaires.** « Adversaires » montre l'adversaire moyen (tous les joueurs réunis), avec un conseil quand une tendance est nette, puis les joueurs croisés dans au moins 100 mains. Repères, conseils et seuils sont dans la partie `[opponents]` de `profiles.toml`. Le coach s'en sert aussi face à un joueur peu connu.
+10. **Simuler un coup.** « Simulateur », ou les boutons sous la table d'une main : voir plus bas.
 
 Ces ranges sont provisoires et viennent de [PokerSkill](https://www.pokerskill.com/charts/opening-ranges/). Pour les remplacer, modifier `backend/app/ranges/ranges.json` : l'API refuse une range dont le pourcentage de mains ne correspond pas à `percent`. Le coach ne s'en sert pas encore.
 
 Fermer la page pendant une analyse ne l'annule pas : elle se termine et s'affichera au retour.
+
+## Simuler une main
+
+Une simulation part toujours d'une main importée : ses joueurs passent à la table avec leurs sièges, leurs stacks et leurs profils.
+
+- **Simuler à partir d'ici** (ou « Rejouer ce coup ») reprend le vrai coup au moment affiché. Tes cartes, le board et les cartes montrées à l'abattage restent ceux de la vraie main ; le reste est tiré au hasard.
+- **Nouvelle donne avec ces joueurs** distribue de nouvelles cartes. « Donne suivante » avance le bouton d'un siège et rend à chacun son stack de départ.
+
+Tu valides l'action de chaque joueur, adversaires compris. L'application ne propose que ce que les règles permettent et calcule le pot, les tapis et les pots annexes, sans rake. « Annuler la dernière action » permet d'essayer autre chose : les cartes à venir ne changent pas.
+
+À ton tour, « Quelles sont mes possibilités ? » demande au coach de comparer de deux à quatre actions, d'après celles déjà validées et les profils tels qu'ils étaient avant la main d'origine. Chaque demande consomme l'abonnement ; un conseil déjà donné se relit gratuitement, même après un retour en arrière. Le coach ne connaît ni les cartes adverses, ni la suite du vrai coup.
+
+Les cartes ne peuvent pas être saisies à la main, pour que l'outil ne serve pas pendant une partie. Les simulations n'entrent dans aucune stat. Les consignes propres au simulateur sont dans `backend/app/coach/simulation.md`.
 
 ## Utiliser l'API
 
@@ -85,6 +99,10 @@ Tout s'essaie depuis http://localhost:8000/docs, avec le bouton « Try it out »
 | `GET /hands/{id}/coach` | décisions, analyse et questions déjà posées sur une main |
 | `POST /coach/questions` | poser une question au coach, avec `hand_id` pour parler d'une main |
 | `POST …/analysis/stream`, `POST /coach/questions/stream` | mêmes demandes, avec l'avancement ligne par ligne |
+| `POST /hands/{id}/simulations` | créer une simulation : `replay` (vrai coup) ou `deal` (nouvelle donne) |
+| `GET /simulations`, `GET /simulations/{id}` | dernières simulations, état de l'une d'elles |
+| `POST /simulations/{id}/actions`, `…/rewind`, `…/next` | valider une action, revenir en arrière, donne suivante |
+| `POST /simulations/{id}/coach` | demander au coach les possibilités du héros |
 | `GET /coach/runs/{id}` | journal d'une demande : outils appelés, durées, tokens, équivalent au tarif de l'API |
 
 **Dossier des historiques.** `GET /settings` propose les emplacements Winamax trouvés sur l'ordinateur. Un nouveau dossier n'est enregistré que s'il est lisible et contient des fichiers Winamax. Sur Mac, si l'accès est refusé, autoriser Terminal dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers.
@@ -277,6 +295,7 @@ backend/app/
   equity/    calculs d'equity et de cote
   ranges/    ranges préflop de référence
   coach/     coach LLM et ses outils
+  simulator/  règles du jeu et simulations
   evaluation/  mains de test et note du coach
 backend/migrations/   évolutions de la base
 backend/tests/        tests automatiques

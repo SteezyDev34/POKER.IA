@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints
 from sqlalchemy.orm import Session
 
 from app.api.hands import NOT_FOUND, Id
+from app.coach.advice import Advice
 from app.coach.claude_code import ClaudeCode, get_client
 from app.coach.decisions import Decision, key_decisions, required_equity
 from app.coach.errors import CoachConflict, CoachError, CoachUnavailable
@@ -78,7 +79,7 @@ class DoneEvent(BaseModel):
     """Fin d'une demande réussie."""
 
     type: Literal["done"] = "done"
-    result: HandAnalysis | Answer
+    result: HandAnalysis | Answer | Advice
 
 
 class ErrorEvent(BaseModel):
@@ -144,7 +145,7 @@ class RunDetail(BaseModel):
     steps: list[StepDetail]
 
 
-def _failure_code(error: CoachError) -> int:
+def failure_code(error: CoachError) -> int:
     code = status.HTTP_502_BAD_GATEWAY
     if isinstance(error, CoachConflict):
         code = status.HTTP_409_CONFLICT
@@ -164,9 +165,10 @@ def _analyse(
     return analysis or analyse_hand(client(db), db, hand_id, listener)
 
 
-def _follow(
+def follow_work(
     sessions: Callable[[], AbstractContextManager[Session]],
-    work: Callable[[Session, Listener], HandAnalysis | Answer | None],
+    work: Callable[[Session, Listener], HandAnalysis | Answer | Advice | None],
+    missing: str = "Main introuvable.",
 ) -> StreamingResponse:
     """Lance le travail et envoie ce qui se passe, une ligne JSON par événement.
 
@@ -180,11 +182,11 @@ def _follow(
             with sessions() as db:
                 result = work(db, events.put)
             if result is None:
-                events.put(ErrorEvent(status=404, detail="Main introuvable."))
+                events.put(ErrorEvent(status=404, detail=missing))
             else:
                 events.put(DoneEvent(result=result))
         except CoachError as error:
-            events.put(ErrorEvent(status=_failure_code(error), detail=str(error)))
+            events.put(ErrorEvent(status=failure_code(error), detail=str(error)))
         except Exception:
             logger.exception("Demande au coach en échec")
             events.put(ErrorEvent(status=500, detail="Erreur interne de l'API."))
@@ -213,7 +215,7 @@ def create_analysis(
     try:
         analysis = _analyse(client, db, hand_id, request.refresh)
     except CoachError as error:
-        raise HTTPException(_failure_code(error), str(error)) from error
+        raise HTTPException(failure_code(error), str(error)) from error
     if analysis is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
     return analysis
@@ -224,7 +226,7 @@ def follow_analysis(
     sessions: SessionFactoryDep, client: ClientDep, hand_id: Id, request: AnalysisRequest
 ) -> StreamingResponse:
     """Même analyse, avec l'avancement au fur et à mesure."""
-    return _follow(
+    return follow_work(
         sessions,
         lambda db, listener: _analyse(client, db, hand_id, request.refresh, listener),
     )
@@ -264,7 +266,7 @@ def ask_question(db: SessionDep, client: ClientDep, request: QuestionRequest) ->
     try:
         answer = answer_question(client(db), db, request.question, request.hand_id)
     except CoachError as error:
-        raise HTTPException(_failure_code(error), str(error)) from error
+        raise HTTPException(failure_code(error), str(error)) from error
     if answer is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Main introuvable.")
     return answer
@@ -275,7 +277,7 @@ def follow_question(
     sessions: SessionFactoryDep, client: ClientDep, request: QuestionRequest
 ) -> StreamingResponse:
     """Même question, avec la réponse au fur et à mesure."""
-    return _follow(
+    return follow_work(
         sessions,
         lambda db, listener: answer_question(
             client(db), db, request.question, request.hand_id, listener
