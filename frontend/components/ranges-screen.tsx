@@ -35,7 +35,7 @@ export function RangesScreen() {
   const spot = spots.find(({ versus }) => versus === chosen) ?? spots[0];
 
   return (
-    <div className="narrow stack">
+    <div className="ranges stack">
       <h1>Ranges préflop</h1>
       <p className="muted">
         Les mains à jouer selon ta position, en cash game à 6 joueurs avec 100 bb.
@@ -135,7 +135,8 @@ function Chart({
                     title={`${hand} : ${label}`}
                     aria-label={`${hand} : ${label}`}
                   >
-                    {hand}
+                    <HandCards hand={hand} />
+                    <span className="hand-name">{hand}</span>
                   </td>
                 );
               })}
@@ -143,9 +144,13 @@ function Chart({
           ))}
         </tbody>
       </table>
-      <p className="small muted">
+      <p className="small muted hand-name">
         s : deux cartes de la même couleur (au-dessus de la diagonale). o : couleurs différentes (en
         dessous). T : 10.
+      </p>
+      <p className="small muted hand-cards-note">
+        Deux piques : deux cartes de la même couleur, quelle qu&apos;elle soit (au-dessus de la
+        diagonale). Un pique et un cœur : deux couleurs différentes (en dessous).
       </p>
       {position === "BB" && (
         <p className="small muted">
@@ -156,5 +161,20 @@ function Chart({
         Source : <a href={source.url} target="_blank" rel="noreferrer">{source.name}</a>. {source.note}
       </p>
     </>
+  );
+}
+
+/** Les deux cartes d'une case. Le cœur et le pique représentent toutes les couleurs. */
+function HandCards({ hand }: { hand: string }) {
+  const suits = hand.endsWith("s") ? ["s", "s"] : ["s", "h"];
+  return (
+    <span className="hand-cards" aria-hidden="true">
+      {suits.map((suit, index) => (
+        <span key={index} className={`hand-card suit-${suit}`}>
+          <b>{hand[index] === "T" ? "10" : hand[index]}</b>
+          <span>{suit === "s" ? "♠" : "♥"}</span>
+        </span>
+      ))}
+    </span>
   );
 }
